@@ -1,35 +1,36 @@
 # 中文发明专利写作技能
 
-一个面向 Codex 的通用中文发明专利工作技能。它可以把论文、源代码、工程设计、实验记录、技术说明或已有专利草稿，整理为具有技术链条、证据边界和权利要求支撑的专利工作成果。
+一个面向支持 Agent 技能的宿主的中文发明专利工作技能。它可以把论文、源代码、工程设计、实验记录、技术说明或已有专利草稿，整理为具有技术链条、证据边界和权利要求支撑的专利工作成果。
 
 本技能适用于软件、人工智能、电子、声学、通信、制造、控制、医疗器械、材料、能源等技术领域，不局限于某一个科研项目。
 
 想按场景了解这个技能能做什么、要准备哪些材料以及会收到什么，请看[功能与使用说明](USER_GUIDE.md)。
 
-## 安装到 Codex
+## 安装
 
-在终端执行以下命令，安装到当前用户的 Codex 技能目录。命令需要 Git。
+在仓库根目录用 Python 3.10 或更新版本创建导入包。
 
-Windows PowerShell
-
-```powershell
-git clone https://github.com/Nexelume/cn-invention-patent-writer.git "$env:USERPROFILE/.agents/skills/cn-invention-patent-writer"
+```text
+python .github/package_skill.py cn-invention-patent-writer.zip
 ```
 
-macOS 或 Linux
+ZIP 根目录是 `SKILL.md`、`references/` 和 `scripts/`。安装及使用说明留在 GitHub 仓库页面。包内的 `references/LICENSE` 保留原 MIT 许可声明。
 
-```bash
-git clone https://github.com/Nexelume/cn-invention-patent-writer.git "$HOME/.agents/skills/cn-invention-patent-writer"
-```
+| 宿主 | 安装方式 |
+|---|---|
+| 豆包工作 | 对支持自定义技能的工作伙伴，在插件与技能管理页选择上传技能，导入 ZIP。 [豆包工作伙伴官方帮助](https://www.feishu.cn/hc/zh-CN/articles/446245180262) |
+| Codex | 解包到宿主技能目录下名为 `cn-invention-patent-writer` 的文件夹。用户级示例为 `~/.agents/skills/cn-invention-patent-writer/`，项目级可使用项目的 `.agents/skills/`。 [Codex 技能文档](https://developers.openai.com/codex/skills) |
+| WorkBuddy | 从技能页选择添加并上传本地技能包。 [WorkBuddy 官方帮助](https://intl.cloud.tencent.com/zh/document/product/1316/84503) |
+| 其他支持 Agent 技能的宿主 | 用宿主的导入入口，或把解包后的技能文件夹放入宿主的用户级技能目录。列表未刷新时，重新打开会话或客户端。 |
 
-只在一个项目使用时，在该项目根目录把命令中的目标路径改为 `.agents/skills/cn-invention-patent-writer`。安装后的 `SKILL.md` 应直接位于技能目录中。已有同名安装时，可先检查其来源和本地改动。通过上述命令安装且没有本地改动的版本，可进入技能目录运行 `git pull --ff-only` 更新。技能列表未显示时，重新打开 Codex。安装路径及技能调用方式见 [Codex 官方文档](https://developers.openai.com/codex/skills)。
+手动安装时，确保 `SKILL.md` 直接位于技能文件夹中。豆包开放平台商店上架有单独的提交和审核流程。 [豆包开放平台接入指南](https://open.doubao.com/document/doubao-developer-guide/skill-integration-guide)
 
 ## 第一次使用
 
-在 Codex 打开材料所在的项目，从技能选择器选择 `cn-invention-patent-writer`，或在提示中写 `$cn-invention-patent-writer`。说明本次是探索、查新、起草、审查、修订还是成套交付，指出权威材料和输出要求。需要只读时，在请求中明确写出。
+在对话中请求专利探索、查新、起草、审查、修订或成套交付。说明可用材料、希望得到的文件和本次允许的改动。需要只读时，在请求中写清楚。
 
 ```text
-使用 $cn-invention-patent-writer，仅依据当前目录的技术说明、实现代码和测试记录，
+仅依据当前目录的技术说明、实现代码和测试记录，
 梳理候选发明构思。逐项说明输入、技术机制、输出和可核实的效果，
 标出尚缺的证据和下一步需要确认的问题。请只读分析，先不写申请文件。
 ```
@@ -49,8 +50,8 @@ git clone https://github.com/Nexelume/cn-invention-patent-writer.git "$HOME/.age
 
 - 扫描和整理项目材料，识别权威技术来源与证据缺口
 - 判定发明所属技术领域，建立本领域术语表并全文统一使用专业术语
-- 从论文、代码和工程资料中挖掘候选发明点
-- 先[核查技术问题和材料](references/project-intake.md#problem-and-material-check)，再[筛选有依据的候选链](references/invention-selection.md#concept-gate-after-the-problem-and-material-check)。只有一条就评估这一条；一条也站不住就指出缺口，暂不起草
+- 从论文、代码和工程资料中挖掘候选发明点，并用[候选看板](USER_GUIDE.md#候选发明点看板)阅读发明点、最接近方案、技术缺陷和证据位置
+- 先[核查技术问题和材料](../references/project-intake.md#problem-and-material-check)，再[筛选有依据的候选链](../references/invention-selection.md#concept-gate-after-the-problem-and-material-check)。只有一条就评估这一条；一条也站不住就指出缺口，暂不起草
 - 判断候选方案是否具有完整的技术链条和可保护性
 - 设计单一发明构思，分析是否需要拆分多个申请
 - 检索和比较中国及国际现有技术
@@ -73,7 +74,7 @@ git clone https://github.com/Nexelume/cn-invention-patent-writer.git "$HOME/.age
 
 先用当前材料与公开文献建立机会地图，从「缺什么能力、为什么有这个技术问题」走到「改变哪个机制、怎么实现」。开放探索通常比较三至五条有实质差异的路线，证据只支持更少时不凑数，最终最多推荐三条。发现重合或用户认为太窄时退回相应层次，保留原路线和理由。只有具备具体机制和可验证区别的候选才进入专利评估，探索不交付交底书。
 
-候选进入专利验证后，机会档案记录五类来源的检索覆盖、逐篇特征比对、技术组合与简单替代、最小验证方案、独立反查和 A–D 准入结论。A 表示值得进入深度查新，B 表示继续构思，C 表示暂不建议申请，D 表示淘汰。详见[候选验证规则](references/candidate-validation.md)。
+候选进入专利验证后，机会档案记录五类来源的检索覆盖、逐篇特征比对、技术组合与简单替代、最小验证方案、独立反查和 A–D 准入结论。A 表示值得进入深度查新，B 表示继续构思，C 表示暂不建议申请，D 表示淘汰。详见[候选验证规则](../references/candidate-validation.md)。
 
 ### Draft：起草
 
@@ -164,26 +165,26 @@ git clone https://github.com/Nexelume/cn-invention-patent-writer.git "$HOME/.age
 
 ## 调用示例
 
-在 Codex 中使用：
+在对话中请求：
 
 ```text
-使用 $cn-invention-patent-writer，先扫描这个项目目录，提炼候选发明点，不要修改文件。
+先扫描这个项目目录，提炼候选发明点，不要修改文件。
 ```
 
 ```text
-使用 $cn-invention-patent-writer，根据这篇论文和代码撰写一份中国发明专利技术交底书，并区分已验证结果和拟议实施方案。
+根据这篇论文和代码撰写一份中国发明专利技术交底书，并区分已验证结果和拟议实施方案。
 ```
 
 ```text
-使用 $cn-invention-patent-writer，检索与该方案最接近的中国专利，建立逐特征现有技术对比表。
+检索与该方案最接近的中国专利，建立逐特征现有技术对比表。
 ```
 
 ```text
-使用 $cn-invention-patent-writer，只审查这份权利要求书和说明书，不修改文件，重点检查支持性、术语一致性和公式变量。
+只审查这份权利要求书和说明书，不修改文件，重点检查支持性、术语一致性和公式变量。
 ```
 
 ```text
-使用 $cn-invention-patent-writer，按照提供的专利模板生成完整 DOCX，并进行结构和版式检查。
+按照提供的专利模板生成完整 DOCX，并进行结构和版式检查。
 ```
 
 ## 完整性模型
@@ -199,22 +200,24 @@ git clone https://github.com/Nexelume/cn-invention-patent-writer.git "$HOME/.age
 
 缺失的层不会被自动编造，而会被明确标记为未完成，并给出最小补充动作。
 
-## 目录结构
+## 导入包目录
 
 ```text
 cn-invention-patent-writer/
 ├── SKILL.md
-├── README.md
-├── USER_GUIDE.md
 ├── scripts/
 │   ├── check_form.py
 │   ├── check_discovery.py
+│   ├── build_candidate_dashboard.py
+│   ├── candidate-dashboard.html
 │   └── patent_validation.py
 └── references/
+    ├── LICENSE
     ├── project-intake.md
     ├── idea-discovery.md
     ├── opportunity-record.md
     ├── candidate-validation.md
+    ├── candidate-dashboard.md
     ├── invention-selection.md
     ├── deliverable-matrix.md
     ├── drafting.md
@@ -225,7 +228,7 @@ cn-invention-patent-writer/
     └── docx-delivery.md
 ```
 
-用 `python -B -X utf8 scripts/check_discovery.py <record.json>` 检查机会档案的流程、证据字段和准入一致性。候选验证文件可用 `python -B -X utf8 scripts/patent_validation.py <assessment.json> --model <可用模型>` 交给新的独立会话，结果包含对应证据包的校验值。详见[使用说明](USER_GUIDE.md#独立反查和准入结果)。
+用 `python -B -X utf8 scripts/check_discovery.py <record.json>` 检查机会档案的流程、证据字段和准入一致性。用 `python -B -X utf8 scripts/patent_validation.py <assessment.json>` 校验候选。缺少独立回执时会显示「独立评审未执行」。可另开宿主评审会话，也可配置 `PATENT_REVIEW_COMMAND` 并通过 `--model` 调用经授权的外部评审。协议见[候选验证](../references/candidate-validation.md#independent-adversarial-review)。
 
 ## 形式自检脚本
 
@@ -241,14 +244,15 @@ python scripts/check_form.py --self-test
 
 默认按可识别标题和章节判定类型。对于无标题的单件申请文件，可用 `--kind claims`、`--kind specification` 或 `--kind abstract` 指定。交底书中的实施步骤保留为正文，待确认事项按草稿提示处理。成套文本中的残留占位符会报错。检查结果按违规、待确认、未检查和通过报告。技术机制与实施例是否一致、证据是否真正支撑结论，由正文复核判断。
 
-退出码 `0` 表示本次检查未发现 `FAIL`，`WARN` 和 `SKIP` 仍需逐项查看。退出码 `1` 表示检测到违规或执行错误，先查看报告或错误信息。机械检查的覆盖范围见 [形式检查清单](references/formal-checklist.md)。
+退出码 `0` 表示本次检查未发现 `FAIL`，`WARN` 和 `SKIP` 仍需逐项查看。退出码 `1` 表示检测到违规或执行错误，先查看报告或错误信息。机械检查的覆盖范围见 [形式检查清单](../references/formal-checklist.md)。
 
 ## 参考文件路由
 
 - `project-intake.md`：项目目录、论文/代码包和混合材料接入
-- [主动构思探索](references/idea-discovery.md)：机会地图、多路线比较、证据驱动回退及专利评估交接
-- [创新机会档案](references/opportunity-record.md)：记录候选与回退、检查是否越级
-- 五类来源、特征比对、独立反查和 A–D 准入见[候选验证](references/candidate-validation.md)。
+- [主动构思探索](../references/idea-discovery.md)：机会地图、多路线比较、证据驱动回退及专利评估交接
+- [创新机会档案](../references/opportunity-record.md)：记录候选与回退、检查是否越级
+- [候选发明点看板](../references/candidate-dashboard.md)基于机会档案生成本地交互页面
+- 五类来源、特征比对、独立反查和 A–D 准入见[候选验证](../references/candidate-validation.md)。
 - `invention-selection.md`：有材料支持的发明点筛选、排序和申请拆分
 - `deliverable-matrix.md`：交付物分类和完成门槛
 - `drafting.md`：交底书、权利要求、实施例和参数
@@ -264,4 +268,4 @@ python scripts/check_form.py --self-test
 
 ## 许可证
 
-本仓库中的技能、脚本和文档采用 [MIT 许可证](LICENSE)。分发副本或实质性部分时需保留版权声明和许可声明。
+本仓库中的技能、脚本和文档采用 [MIT 许可证](../LICENSE)。分发副本或实质性部分时需保留版权声明和许可声明。

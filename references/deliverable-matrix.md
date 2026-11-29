@@ -6,6 +6,7 @@ Use this reference to route the requested output and prevent partial delivery fr
 |---|---|---|
 | Innovation Discovery (broad direction, known problem or existing idea) | opportunity map, source-based problems, comparison of distinct routes, boundary notes, 0–3 recommended directions, exclusions and returns, minimal next check | compare L1/L2 before implementation; keep public evidence, hypotheses and applicant facts separate |
 | Patent Validation (grounded technical route) | current opportunity record, coverage and one-column-per-publication matrix, combination and baseline checks, technical validation, independent review and unified candidate card with A–D grade | apply [candidate validation](candidate-validation.md); keep incomplete or invalidated handoffs pending; validation does not authorize drafting |
+| Candidate dashboard | standalone HTML showing current invention points, background, closest solution, specific deficiency, problem, expected effects and patent differences | verify the record and source locators; retain baselines and prior decisions in the record |
 | Concept outline | confirmed technical problem, grounded candidate mechanism, expected effect, open design choices | source traceability and unresolved choices |
 | Patent-point mining | grounded candidate cards, ranking only where alternatives exist, evidence gaps, split recommendation where applicable | problem and material check; no unsupported novelty claim |
 | Prior-art search | source register, queries, feature matrix, exact citations, limitations | bibliographic and passage verification |
@@ -19,6 +20,8 @@ Use this reference to route the requested output and prevent partial delivery fr
 For a request to create a disclosure or filing text, or to change its technical spine, apply the [problem and material check](project-intake.md#problem-and-material-check) and assess the retained chain before drafting. If either is insufficient, report the blocked deliverable and return active discovery findings instead. A concept developed or changed in Explore also needs the [drafting handoff](idea-discovery.md#handoff-to-drafting). An audit or formal check of an existing draft can still proceed within scope.
 
 ## Closure report
+
+Report the protection assessment (technical distinction, search limits, sufficiency and support) separately from engineering maturity (design, software, prototype, training and experiment status). A working disclosure may be complete as the requested design document while development is pending. Identify a necessary disclosure detail or evidence gap precisely when it prevents an affected final claim or filing conclusion.
 
 For disclosures, identify protection suggestions and pending decisions as working material. For filing-oriented text, keep drafting notes outside the intended filing version and list missing mandatory components in the closure report. A list of figure descriptions records intended drawings. When drawings are requested, verify the drawing files themselves.
 

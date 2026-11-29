@@ -4,6 +4,17 @@ Use this reference whenever the deliverable is a Chinese invention-patent applic
 
 Provision numbers follow [legal-baseline.md](legal-baseline.md) (2023 修订版细则, in force 2024-01-20). Do not carry a number into a filed document without re-verifying it.
 
+## Contents
+
+- [Specification](#specification-说明书--细则第-20-条)
+- [Drawings](#drawings-附图--细则第-21-条)
+- [Claims](#claims-权利要求书--细则第-22-条至第-25-条)
+- [Abstract](#abstract-说明书摘要--细则第-26-条--指南第二部分第二章-24)
+- [Package-level](#package-level-申请文件整体--指南第一部分第一章-46)
+- [Evidence language](#evidence-language-blacklist-this-skills-own-rule--not-a-statutory-requirement)
+- [Reporting](#how-to-report-this-checklist)
+- [Running the checker](#running-the-checker)
+
 ## Specification (说明书) — 细则第 20 条
 
 | # | Check | How to judge | |

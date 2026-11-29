@@ -1,0 +1,64 @@
+<!doctype html><!-- patent-candidate-dashboard -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>候选发明点</title>
+<style>
+:root {
+  color-scheme: light;
+  font: 16px/1.65 "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  --ink: #172a2d;
+  --muted: #526568;
+  --teal: #125e55;
+  --line: #dce5e2;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--ink); background: #f4f7f5; }
+main { width: min(900px, calc(100% - 3rem)); margin: 2.5rem auto; }
+h1 { border-top: 4px solid var(--teal); padding-top: 1.2rem; font-size: clamp(1.65rem, 4vw, 2.2rem); margin: 0 0 1.2rem; }
+a { color: var(--teal); text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid #287e71; outline-offset: 3px; }
+.candidate, .empty {
+  margin-bottom: .85rem; border: 1px solid var(--line); border-radius: .65rem; background: #fff;
+}
+.candidate > summary {
+  display: flex; justify-content: space-between; gap: .65rem; font-size: 1.14rem;
+  cursor: pointer; padding: .95rem 1.25rem; overflow-wrap: anywhere;
+}
+.candidate > summary::-webkit-details-marker { display: none; }
+.candidate > summary::after { content: "+"; color: var(--teal); }
+.candidate[open] > summary::after { content: "−"; }
+.candidate > summary:hover { background: #f3f7f5; }
+.body, .empty { padding: .25rem 1.25rem 1.15rem; }
+.body { border-top: 1px solid var(--line); }
+dl { margin: .85rem 0; }
+dt { font-weight: 650; color: var(--teal); margin-top: .85rem; }
+dd, li { white-space: pre-wrap; overflow-wrap: anywhere; }
+dd { margin: .15rem 0 0; }
+h3 { font-size: 1rem; margin: 1rem 0 .45rem; }
+ul { margin: .35rem 0 .7rem; padding-left: 1.35rem; }
+li + li { margin-top: .3rem; }
+.source { margin-top: .75rem; padding: .5rem .75rem; background: #f3f7f5; border-radius: .4rem; }
+.source .source { background: #fff; border: 1px solid var(--line); }
+.source summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
+.source > div, .source > ul { margin-top: .5rem; }
+.axes p { margin: .1rem 0; }
+.muted, footer { color: var(--muted); font-size: .88rem; }
+footer { margin: 1.35rem .1rem; }
+@media (max-width: 580px) {
+  main { width: calc(100% - 1.5rem); margin: 1.25rem auto; }
+  .candidate > summary { font-size: 1.02rem; padding: .8rem; }
+  .body, .empty { padding: .25rem .8rem .85rem; }
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>候选发明点</h1>
+  $cards
+  <footer><a href="$record_href">查看机会档案与路线记录</a></footer>
+</main>
+</body>
+</html>

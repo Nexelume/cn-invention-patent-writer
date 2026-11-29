@@ -4,6 +4,20 @@ Use this reference when the task includes related-patent search, novelty, invent
 
 A novelty assessment requires feature-by-feature comparison against the full disclosure of the closest references. Label a requested preliminary scan as preliminary, and record any evidence gap that prevents a completed assessment.
 
+## Contents
+
+- [Search decomposition](#search-decomposition)
+- [Search-string template](#search-string-template-do-not-improvise)
+- [Source hierarchy](#source-hierarchy-calibrated-to-what-each-source-actually-returns)
+- [Coverage](#coverage-for-patent-candidate-validation)
+- [Evidence record](#evidence-record)
+- [Novelty matrix](#novelty-matrix)
+- [Disclosure checklist](#disclosure-checklist)
+- [Search workflow](#mandatory-workflow-this-is-what-makes-a-search-a-search)
+- [Search-to-revision loop](#search-to-revision-loop-close-the-loop)
+- [Combinations and simple alternatives](#combination-and-simple-alternatives)
+- [Conclusions](#conclusion-discipline)
+
 ## Search decomposition
 
 Search the invention through several independent concept groups:

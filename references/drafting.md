@@ -60,6 +60,8 @@ For reported results, require the dataset or production period, denominator, exc
 
 ## Embodiment sufficiency
 
+An embodiment may describe a concrete proposed implementation before any software, prototype, trained model or experiment exists. Explain how the technical steps or structures cooperate and why the result follows under the stated conditions. Use a design walkthrough, established principle or derivation when appropriate. Record engineering maturity separately and describe predicted effects as predictions. For a scheme or effect that can only be established through experiments, identify the necessary evidence and the affected scope using [legal-baseline.md](legal-baseline.md).
+
 Give at least one implementable path from inputs, components or materials to the technical result. For a data-driven or control embodiment, choose the applicable items:
 
 - inputs and sources;

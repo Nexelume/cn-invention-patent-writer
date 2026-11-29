@@ -61,6 +61,16 @@ Verify the wording before quoting; the following is a working index, not a subst
 - **一项发明只有一个独立权利要求**，且必须写在同一发明的从属权利要求之前（细则第 24 条第三款）。
 - **多项从属权利要求只能以择一方式引用在前权项**，且不得作为另一项多项从属权利要求的基础（细则第 25 条第二款）。这是最高频的形式缺陷之一。
 
+## Sufficient disclosure and experimental evidence
+
+For Chinese invention patents, assess sufficient disclosure under 专利法第二十六条第三款 and claim support under 第二十六条第四款. The criterion is whether the disclosed technical means allow a person skilled in the art to carry out the invention and support the proposed scope. Completion of a software product, prototype, training run or full experiment program is not a general filing prerequisite.
+
+Assess the need for experimental evidence from the specific scheme, its effect and what a skilled person could reasonably predict. An established principle, a justified calculation or a concrete proposed embodiment can explain a predictable result. If the scheme or an essential effect requires experiments to establish that it works, missing relevant evidence may prevent sufficient disclosure. State the specific uncertainty and necessary support. Label proposed examples and predicted effects accurately; record actual experimental conditions and results only when available.
+
+Sources checked 2026-11-25:
+- 专利法第二十六条第三款、第四款：https://www.cnipa.gov.cn/art/2020/11/23/art_524_171347.html
+- CNIPA 关于“一种安全锂离子电池单元及安全锂离子电池组”的评析，解释应按合理预期判断实验数据的必要性：https://www.cnipa.gov.cn/art/2024/7/8/art_2648_193624.html
+
 ## When the baseline may have moved
 
 If the task involves a deadline, fee, fee reduction, restoration, priority recovery, or a newly published guideline amendment, do not answer from this file. Check:
