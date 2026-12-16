@@ -4,7 +4,7 @@
 
 ## 先定位，再查本地
 
-示例在技能目录执行。从项目根调用时改用实际脚本路径。list 给出资料库根目录和各方向。可在子命令前传 --root 指定固定位置，或使用 PATENT_LIBRARY_ROOT。默认使用本机已有的 D:/workspace 下的专利资料库，其他机器用用户主目录下的专利资料库。
+示例在技能目录执行。从项目根调用时改用实际脚本路径。list 给出资料库根目录、各方向及[在办进度](portfolio.md)。检查 portfolio、errors 与 portfolio_error。入库不会自动认定技术工作取得进展。可在子命令前传 --root 指定固定位置，或使用 PATENT_LIBRARY_ROOT。默认使用用户主目录下的专利资料库；已有资料的人可指定原目录继续使用。
 
 ```powershell
 $lib='scripts/patent_library.py'

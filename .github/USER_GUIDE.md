@@ -31,6 +31,21 @@ python -I -B -X utf8 scripts/patent_library.py check feed-control
 
 资料库、专利稿、项目决定和监督回执应放在仓库之外。使用“只读”或“仅审查”时，助手只查现有资料，不向库中写入本轮结果。需要迁移时保留整个方向目录，详见[方向资料库](../references/local-library.md)。
 
+## 同时推进多个专利
+
+例如，“同时推进送纸张力控制和测量标定，授权你独立查证、分析和整理成果，真正需要我选择的问题集中告诉我”。助手应恢复已选方向的进度，完成可独立执行的步骤，逐项保存依据，遇到依赖用户决定的事项只暂停相关工作。
+
+在技能目录运行以下命令。方向键须替换为实际获授权的方向，首次登记按[多方向推进](../references/portfolio.md)操作。
+
+```text
+python -I -B -X utf8 scripts/patent_portfolio.py plan
+python -I -B -X utf8 scripts/patent_daily.py --keys feed-control,feed-measure start
+python -I -B -X utf8 scripts/patent_daily.py --keys feed-control,feed-measure check
+python -I -B -X utf8 scripts/patent_daily.py --keys feed-control,feed-measure report
+```
+
+每次保存实际成果后重新读取 start，直到没有可执行的独立工作或达到授权的终点。check 返回 2 表示还有工作或异常。完整提交方式见[主动推进与简报](../references/active-followup.md)。专利总看板.html、专利进度.sqlite3 和各方向工作记录留在本机资料库，不提交到技能仓库。定时执行需要另行在支持的宿主中启用。
+
 ## 探索和起草怎么衔接
 
 创新探索先比较机会、问题和机制；专利评估才逐项核对已有公开及可保护的区别。说「方向太窄」会回到机会和问题重新比较；说「某个机制已有公开」会重查它影响哪一层。旧路线和排除理由仍保留。相关材料统一放在[创新机会档案](../references/opportunity-record.md)。

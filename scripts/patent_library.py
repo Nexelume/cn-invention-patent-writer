@@ -20,7 +20,7 @@ from urllib.parse import urlsplit, unquote, parse_qsl, urlencode
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from library_index import render
 
-DEFAULT = Path("D:/workspace") if os.name == "nt" and Path("D:/workspace").is_dir() else Path.home()
+DEFAULT = Path.home()
 ROOT = Path(os.environ.get("PATENT_LIBRARY_ROOT") or DEFAULT / "专利资料库")
 DB, INDEX = "资料.sqlite3", "资料索引.html"
 FIELDS = ("url", "title", "category", "publication_id", "summary", "locator",
@@ -298,7 +298,15 @@ def save(d, data, title=None):
             atomic(index, view)
         con.commit()
         undo.pop_all()
-        return dict(summary(d, title, sources, runs), added_runs=count)
+        result = dict(summary(d, title, sources, runs), added_runs=count)
+    # 本方向已提交并释放写锁。全局视图损坏时，保留已经入库的原文与批次。
+    if (d.parent / "专利进度.sqlite3").is_file():
+        try:
+            from patent_portfolio import refresh
+            refresh(d.parent)
+        except (OSError, ValueError, sqlite3.Error, KeyError, TypeError, AttributeError, ImportError) as exc:
+            result["portfolio_warning"] = f"资料已入库，总看板待重建。{exc}"
+    return result
 
 
 def inventory(root):
@@ -512,7 +520,16 @@ def main():
             q.add_argument("--refresh",action="store_true")
     a = p.parse_args()
     if a.cmd == "list":
-        return dict(root=str(a.root.resolve()),directions=inventory(a.root))
+        from patent_portfolio import brief, catalogue, status
+        root = a.root.resolve()
+        books = catalogue(root)
+        result = dict(root=str(root), directions=[{k:v for k,v in b.items() if k != "stamp"}
+                                                   for b in books.values()])
+        try:
+            result["portfolio"] = brief(status(root, books))
+        except (OSError, ValueError, sqlite3.Error, KeyError, TypeError, AttributeError) as exc:
+            result["portfolio_error"] = f"无法恢复进度，不能将方向视为已完成。{exc}"
+        return result
     d = folder(a.root,a.key)
     if a.cmd=="init":
         return save(d, [], a.title)
