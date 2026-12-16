@@ -18,6 +18,7 @@ def main():
     root = Path(__file__).resolve().parents[1]
     files = {
         "SKILL.md": root / "SKILL.md",
+        "agents/openai.yaml": root / "agents" / "openai.yaml",
         "references/LICENSE": root / "LICENSE",
         "scripts/candidate-dashboard.html": root / "scripts" / "candidate-dashboard.html",
     }

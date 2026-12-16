@@ -18,9 +18,13 @@ A novelty assessment requires feature-by-feature comparison against the full dis
 - [Combinations and simple alternatives](#combination-and-simple-alternatives)
 - [Conclusions](#conclusion-discipline)
 
+## Local evidence first
+
+Use the [direction library](local-library.md) before any search or source request. Reopen the exact version and location when present. Carry forward the historical search date and scope. For a new search, check a missing source, revised combination or new time window. Honor an explicit fresh search and required current verification. Save each batch and its limits immediately where writing is allowed. Keep the source library separate from the novelty assessment.
+
 ## Search decomposition
 
-Search the invention through several independent concept groups:
+Search through the applicable concept groups. Adapt them to the field, recording only operations or structures relevant to the proposed invention. Omit absent functions without adding them to the invention.
 
 1. industrial object and failure or quality state;
 2. data association or process-tracking mechanism;
@@ -122,15 +126,34 @@ A search is **not complete** when similar patents are found. It is complete only
 1. **Decide whether the current combination can remain.** If one eligible reference discloses it, report the novelty risk and stop drafting that combination as a new invention. If only part matches, retain known features that are necessary to define the mechanism, its operation, or its relationship to other features. Their role in the claim is independent of novelty.
 2. **Test candidate distinctions.** Take the 未找到 features or relationships from the comparison and, if further search is in scope, search them again using synonyms, the distinctive sub-combination, and adjacent technical fields. Resolve material 不确定 entries where possible. A single reference's silence does not establish an unoccupied area. A desired effect needs a disclosed mechanism that produces it.
 3. **Test the proposed chain.** Identify a defined input, executable mechanism, output or system action, and directly attributable technical effect. Explain how the candidate distinctions interact with the necessary known features, where the user's materials support the mechanism, and what technical problem and combination rationale the closest art suggests. Flag any genuinely new or unsupported mechanism for confirmation.
-4. **Close within the authorized deliverable.** In exploration, search, or audit, report which candidate chain merits further review or which evidence is missing. Where drafting or revision is authorized and the chain is supported, use the chain to revise the claim outline and cite the closest reference in the disclosure. If no coherent supported chain remains, pause claim drafting and identify the smallest missing technical or evidence item. Record the decision and any revision actually made.
+4. **Respect the requested scope.** Report risks and missing evidence in search or review mode. Amend a claim outline or disclosure only when substantive edits to that specific item are in scope and supported. A request to polish wording, adjust layout or condense formulas gives no authority to change the proposed protection. Keep unsupported conclusions open and continue the unaffected work.
 
 ## Combination and simple alternatives
 
 After the single-document findings, test technically credible combinations separately. Record the starting document and its operation, each missing feature and the supplementary disclosure supplying it with precise locations, the technical reason a skilled person would adopt it, interfaces and state/data compatibility, operating conditions and constraints, required adaptations, and whether the resulting effect would reasonably follow. Record successive additions for combinations involving more than two documents and assess the cumulative technical teaching. Shared field or objective alone does not establish a combination.
 
-Test the simplest credible alternative separately from the closest published mechanism under the same target, constraints, metric and conditions. If evidence establishes it suffices, retire the extra mechanism and reopen route comparison. If equality is only suspected, record the comparison that could resolve it. Explain which effect requires the added operation.
+### 迁移与组合的技术依据
+
+沿用同一份文献矩阵。分别记录文献实际公开的关系、根据文献提出的组合理由和申请人方案新增的内容。对照原始段落，检查在不知道本方案时能否从原问题及已有手段找到改动理由，记录相反教导和无法兼容的条件。
+
+| 情形 | 核对方法 |
+|---|---|
+| 已有方案跨领域迁移 | 对齐原对象与新对象的输入、物理含义、适用假设及限制。说明直接套用时哪一步受阻，哪项具体改动解决这一困难。若只换对象名称，保留直接迁移作为对照 |
+| 并列使用或共享输入 | 分别追踪各模块的输出及用途。共用数据、网络或训练过程时，指出实际交换的量及其作用。无法指出时，只描述已证实的共用关系 |
+| 功能依赖 | 说明一方的输出、状态或约束如何改变另一方的操作。固定或移除这一联系，检查目标输出是否变化，再核对文献是否已给出该联系 |
+| 额外技术效果 | 先定义比较基准、评价量、方向和适用条件。区分组合优于单项、具体联系带来的增益、超出已知作用可预期范围的效果，逐条给出依据 |
+
+按[反例审查](mechanism-review.md)比较最简可行方案和最接近的已公开方案。比较目标、资源、约束、指标及工况应一致，差异无法排除时限制归因。可按需比较基线、单独采用甲、单独采用乙、甲乙并用及切断联系后的结果。单独运行不可行时说明原因，改用可运行的替代路径或推导。仅凭联合训练或整机优于基线，不能将提升归因于模块协同。
+
+依据[证据核对](evidence.md)区分有前提的理论推导、拟实施方案与已验证结果。缺少实验时，先判断现有依据能支持到哪一步，仅对仍需验证的结论列出最小补证方案。若简单替代已足以达到同一目标，在探索阶段退回方案比较并记录理由。审查或修订既有稿件时标明受影响的区别特征与效果，不擅自删改。按[候选验证](candidate-validation.md)开展评估时，把结论填入原有 `combinations` 和 `technology` 记录。
 
 ## Conclusion discipline
+
+### 逐条核对创造性理由
+
+对每条被评估的[权项路径](claim-coverage.md)或拟议方案，分别列明已核实的起点文献及位置、实际区别及其配合关系、区别产生的效果及依据、由此确定的技术问题、已有改动启示和适用障碍。表述技术问题时避免预先写入拟证明的解决手段。再提出最有力的常规替代或组合解释，核实哪些材料支持或削弱该解释。未经核实的部分列为待核。
+
+把每个效果成立所需的条件逐一放回该路径。若某效果依赖的条件只在一个实施例或从属项出现，先查有无依据说明其余实现也能产生该效果。无依据时限于相应实现表述，另评上位项。不为保留效果结论擅自增加权项限定。分开报告技术差异、效果证据强度和创造性风险。
 
 Separate:
 

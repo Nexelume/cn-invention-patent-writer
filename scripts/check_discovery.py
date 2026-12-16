@@ -5,6 +5,7 @@ import json
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from patent_validation import check_problem, grade_assessment, select_mode
 
 
@@ -261,10 +262,19 @@ def validate(record):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("record", help="UTF-8 JSON file or - for stdin")
+    parser.add_argument("--archive", metavar="KEY", help="校验通过后归档指定方向的历史检索")
+    parser.add_argument("--root", type=Path, help="资料库根目录")
+    parser.add_argument("--route", help="记录中仅取此路线的 ASSESS")
     args = parser.parse_args()
     try:
         raw = sys.stdin.read() if args.record == "-" else Path(args.record).read_text(encoding="utf-8-sig")
-        result = validate(json.loads(raw))
+        record = json.loads(raw)
+        result = validate(record)
+        if args.archive:
+            import patent_library as lib
+            result["library"] = lib.assessment(lib.folder(args.root or lib.ROOT, args.archive), record, args.route)
+        elif args.route or args.root:
+            parser.error("--route and --root require --archive")
     except (OSError, UnicodeError, ValueError) as exc:
         print(f"Invalid exploration record: {exc}", file=sys.stderr)
         return 1

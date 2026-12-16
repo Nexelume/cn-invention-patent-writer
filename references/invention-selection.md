@@ -4,11 +4,11 @@ Use this reference when mining patent points, ranking alternatives, or deciding 
 
 ## Concept gate (after the problem and material check)
 
-Run the [problem and material check](project-intake.md#problem-and-material-check) first. If it fails, use [active invention discovery](idea-discovery.md) to screen research hypotheses only; do not select a main invention chain or draft.
+Run the [problem and material check](project-intake.md#problem-and-material-check) first. Identify which conclusions lack support and leave those open. Use [active invention discovery](idea-discovery.md) only when exploration is in scope. Continue authorized work on unaffected parts.
 
 1. **Review only grounded technical chains:** For each, show its source and state input → mechanism → output → direct effect. Compare the actual alternatives, if any; one grounded candidate is enough to assess. Do not add candidates to meet a quota. If no chain qualifies, record why and what needs confirming before drafting.
 2. **Record the technical distinction:** For each reviewed chain, compare against the known baseline and any closest prior art actually checked. Distinguish a different operation or structure from a desired outcome such as "more accurate". Mark an unchecked closest prior art as unknown rather than assigning a novelty conclusion.
-3. **Decide what to retain:** Record why each discarded alternative fails or is less suitable. The retained chain must address the confirmed problem, explain how its mechanism produces the direct effect, and state what remains proposed. Apply the Industrial-AI test in SKILL.md where relevant. If a cross-domain concept is essential, apply the [mechanism check](terminology.md#cross-domain-mechanism-check) before retaining it. Record supported fallback positions if preparing claims.
+3. **Decide what to retain:** Record why each discarded alternative fails or is less suitable. The retained chain must address the confirmed problem, explain how its mechanism produces the direct effect, and state what remains proposed. Apply the relevant field checks in SKILL.md and the [mechanism review](mechanism-review.md). If a cross-domain concept is essential, apply the [mechanism check](terminology.md#cross-domain-mechanism-check) before retaining it. Record supported fallback positions if preparing claims.
 4. **Proceed only within the requested mode:** A tentative candidate can be discussed in exploration. Enter drafting only with authorization and a supported technical spine. For concepts developed or materially changed in Explore, first apply the [drafting handoff](idea-discovery.md#handoff-to-drafting). Stop if a missing interface, unresolved cause, or ungrounded mechanism would change that spine; state the smallest check needed to continue.
 
 Selection does not establish novelty or patentability. Apply the separate prior-art workflow when requested or needed for the assessment.
@@ -27,4 +27,4 @@ Split only when each application has its own input, mechanism, output, effect, c
 
 ## Protection ladder
 
-Start with the broadest supportable mechanism, then add dependent limitations for data association, structures, model or circuit choices, calibration, constraints, thresholds, interfaces, fault handling, and feedback. A desired outcome alone is not a limitation.
+Start with the supported mechanism within the inventor’s intended scope. Apply the [feature and coverage checks](claim-coverage.md) before adding fallback limitations. Include only relevant, supported options. Preserve separately intended alternatives and explain changes to coverage. A desired outcome alone does not identify the technical means.

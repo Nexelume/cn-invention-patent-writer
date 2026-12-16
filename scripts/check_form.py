@@ -2,11 +2,11 @@
 # -*- coding: utf-8 -*-
 """check_form.py — formal compliance checker for Chinese invention-patent drafts.
 
-Implements the machine-checkable items of references/formal-checklist.md.
+Implements selected machine-checkable items of references/formal-checklist.md.
 Stdlib only: no python-docx, no lxml. Reads .md/.txt directly, .docx via zipfile.
 
 Verdicts
-  FAIL  a clear formal violation of a listed rule
+  FAIL  a failed check, including invalid input or a project glossary conflict
   WARN  suspicious, needs human confirmation (the rule has a legal exception)
   SKIP  not checkable with the available input — always named in the report
   PASS  checked and clean
@@ -24,6 +24,7 @@ The evidence-language blacklist is this skill's own rule, not a statutory requir
 from __future__ import annotations
 
 import argparse
+import csv
 import html
 import os
 import re
@@ -33,9 +34,9 @@ import zipfile
 # ---------------------------------------------------------------- rule tables
 
 # 商业性宣传用语：clear cases vs borderline
-PROMO_CLEAR = ["最佳", "最优", "最好", "领先", "革命性", "颠覆性", "填补空白",
+PROMO_CLEAR = ["最好", "革命性", "颠覆性", "填补空白",
                "国际先进", "国内领先", "世界第一", "独一无二", "完美", "极致"]
-PROMO_BORDER = ["优异", "卓越", "高效", "智能", "精准", "强大", "先进", "新颖"]
+PROMO_BORDER = ["最佳", "最优", "领先", "优异", "卓越", "高效", "智能", "精准", "强大", "先进", "新颖"]
 
 # 本技能自有证据纪律（非法律规定）：出现即提示人工确认上下文
 EVIDENCE_BLACK = ["显著提高", "显著提升", "大幅提高", "大幅提升", "明显改善",
@@ -71,7 +72,7 @@ def read_text(path: str) -> tuple[str, dict]:
         with zipfile.ZipFile(path) as z:
             names = z.namelist()
             try:
-                xml = z.read("word/document.xml").decode("utf-8", "ignore")
+                xml = z.read("word/document.xml").decode("utf-8-sig")
             except KeyError:
                 sys.exit(f"不是有效的 docx（缺少 word/document.xml）：{path}")
         meta["revision"] = bool(re.search(r"<w:(ins|del)[\s>]", xml)) or \
@@ -84,7 +85,7 @@ def read_text(path: str) -> tuple[str, dict]:
         text = re.sub(r"<[^>]+>", "", text)
         text = html.unescape(text)
     else:
-        with open(path, encoding="utf-8", errors="ignore") as f:
+        with open(path, encoding="utf-8-sig") as f:
             text = f.read()
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     meta["chars"] = len(text)
@@ -92,25 +93,39 @@ def read_text(path: str) -> tuple[str, dict]:
 
 
 def read_term_table(path: str) -> tuple[list[str], list[str]]:
-    """Return (allowed terms, forbidden terms) from a TSV/CSV term table.
-
-    Column convention follows references/terminology.md:
-    中文术语 | 英文对应 | 缩写 | 定义 | 首次出现 | 禁用/易混词 | 依据来源
-    """
+    """Read named columns in a UTF-8 TSV or CSV. Reject ambiguous layouts."""
     allowed, forbidden = [], []
-    with open(path, encoding="utf-8", errors="ignore") as f:
-        for line in f:
-            if not line.strip():
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        first = next((line for line in f if line.strip() and not line.lstrip().startswith("#")), None)
+        if first is None:
+            raise ValueError("术语表为空")
+        f.seek(0)
+        reader = csv.reader(f, delimiter="\t" if "\t" in first else ",", strict=True)
+        header = None
+        for row in reader:
+            if not row or (len(row) == 1 and not row[0].strip()) or row[0].lstrip().startswith("#"):
                 continue
-            cols = [c.strip() for c in re.split(r"[\t,，]", line)]
-            if not cols or cols[0].startswith("#"):
+            if header is None:
+                header = [c.strip() for c in row]
+                terms = [i for i, c in enumerate(header) if c in ("中文术语", "术语")]
+                bans = [i for i, c in enumerate(header)
+                        if c in ("禁用/易混词", "禁用／易混词", "禁用词", "禁用词/易混词")]
+                if len(terms) != 1 or len(bans) != 1:
+                    raise ValueError("表头应各含一列「中文术语」和「禁用/易混词」或「禁用词」")
+                term_col, ban_col = terms[0], bans[0]
                 continue
-            if cols[0] in ("中文术语", "术语"):
-                continue
-            allowed.append(cols[0])
-            if len(cols) >= 6 and cols[5] not in ("", "-", "无"):
-                forbidden += [w.strip() for w in re.split(r"[/、;；,，]", cols[5]) if w.strip()]
-    return allowed, forbidden
+            if len(row) != len(header):
+                raise ValueError(f"第{reader.line_num}行列数为{len(row)}，表头为{len(header)}列")
+            term = row[term_col].strip()
+            if not term or row == header:
+                raise ValueError(f"第{reader.line_num}行术语为空或表头重复")
+            allowed.append(term)
+            for word in re.split(r"[/、;；,，\r\n]", row[ban_col]):
+                if word.strip() not in ("", "-", "—", "无"):
+                    forbidden.append(word.strip())
+    if not allowed:
+        raise ValueError("缺少术语数据行")
+    return allowed, list(dict.fromkeys(forbidden))
 
 
 # ---------------------------------------------------------------- structure
@@ -121,13 +136,14 @@ def heading_text(line: str) -> str:
     return heading.rstrip(":：").strip()
 
 
-def find_sections(text: str) -> dict[str, str]:
+def find_sections(text: str, remaining: list[str] | None = None) -> dict[str, str]:
     """Read only explicit filing-text sections from mixed documents."""
     lines = text.splitlines()
     headings = [re.sub(r"[（(](?:草案|草稿|送审稿|初稿)[)）]$", "", heading_text(line)).strip()
                 for line in lines]
     section_names = {name: key for key, names in SECTION_HEADINGS.items() for name in names}
     sections: dict[str, str] = {}
+    covered = set()
     for start, title in enumerate(headings):
         key = section_names.get(title)
         if key is None or key in sections:
@@ -151,6 +167,10 @@ def find_sections(text: str) -> dict[str, str]:
                 break
             end += 1
         sections[key] = "\n".join(lines[start + 1:end]).strip()
+        if remaining is not None:
+            covered.update(range(start, end))
+    if remaining is not None:
+        remaining.extend(line for i, line in enumerate(lines) if i not in covered)
     return sections
 
 
@@ -200,14 +220,14 @@ class Report:
         return sum(1 for r in self.rows if r[0] == status)
 
     def render(self, meta: dict) -> str:
-        icon = {"FAIL": "✗ 违规", "WARN": "! 待确认", "SKIP": "- 未检查", "PASS": "✓ 通过"}
+        icon = {"FAIL": "✗ 未通过", "WARN": "! 待确认", "SKIP": "- 未检查", "PASS": "✓ 通过"}
         out = []
         out.append("=" * 74)
         out.append("中国发明专利形式合规检查（check_form.py）")
         out.append("=" * 74)
         out.append(f"输入：{meta.get('path','')}  类型：{meta.get('kind','')}  字符数：{meta.get('chars',0)}")
         out.append(f"文档类型：{DOCUMENT_KINDS[meta['document_kind']]}")
-        out.append(f"条款基线：2023 修订版细则（2024-01-20 施行）+ 2023 版审查指南")
+        out.append(f"内置检查参考 2023 版细则和指南。程序未核验现行规定，不作法律结论。")
         out.append("")
         for status in ("FAIL", "WARN", "SKIP", "PASS"):
             rows = [r for r in self.rows if r[0] == status]
@@ -223,19 +243,50 @@ class Report:
                     out.append(f"      依据：{basis}")
             out.append("")
         out.append("-" * 74)
-        out.append(f"合计：违规 {self.count('FAIL')}，待确认 {self.count('WARN')}，"
+        out.append(f"合计：未通过 {self.count('FAIL')}，待确认 {self.count('WARN')}，"
                    f"未检查 {self.count('SKIP')}，通过 {self.count('PASS')}")
         if self.count("SKIP"):
-            out.append("未检查项不能视为通过；请在 closure report 中逐项说明原因。")
-        out.append("机械校验通过 ≠ 法律合规。正式提交前应由有资质专利代理师复核。")
+            out.append("在交付说明中列出未检查的项目和原因。")
+        out.append("本报告只核查形式。完整审查请用 patent_workflow.py 复核项目决定、版本变化和各专项记录。")
         return "\n".join(out)
 
 
 # ---------------------------------------------------------------- checks
 
+def check_terms(blocks: dict[str, str | None], term_table: str | None, rep: Report) -> None:
+    """Scan literal terms once per text section, never claim semantic consistency."""
+    rep.add("SKIP", "C2/S10/T3/T5 术语一致性",
+            "禁用词检索只覆盖提取到的正文。跨文件用词、同义表达和图中文字另行复核。")
+    if not term_table:
+        rep.add("SKIP", "T4 禁用词", "未提供术语表（--term-table）")
+        return
+    try:
+        allowed, forbidden = read_term_table(term_table)
+    except (OSError, ValueError, csv.Error) as exc:
+        rep.add("FAIL", "T4 术语表无法用于检查", str(exc), "输入文件或表格格式错误")
+        return
+    if not forbidden:
+        rep.add("SKIP", "T4 禁用词", f"术语表含{len(allowed)}条记录，未列出禁用词")
+        return
+    counts = f"术语表{len(allowed)}条，去重后禁用词{len(forbidden)}个"
+    for label, body in blocks.items():
+        item = f"T4 {label}禁用词"
+        if not body or not body.strip():
+            rep.add("SKIP", item, "没有可检查的正文")
+            continue
+        hits = [f"第{i}行「{w}」" for i, line in enumerate(body.splitlines(), 1)
+                for w in forbidden if w in line]
+        if hits:
+            rep.add("FAIL", item, counts + f"，区段内命中{len(hits)}条（按行和词计）\n"
+                    + "\n".join(hits[:20]), "项目术语表。逐项核对上下文及长词内的子串。")
+        else:
+            rep.add("PASS", item + "未检出", counts)
+
+
 def check_all(text: str, meta: dict, term_table: str | None,
               request_form: str | None, rep: Report, kind: str = "auto") -> None:
-    sections = find_sections(text)
+    remaining: list[str] = []
+    sections = find_sections(text, remaining)
     inferred = document_kind(text, sections)
     selected = inferred if kind == "auto" else kind
     meta["document_kind"] = selected
@@ -265,8 +316,18 @@ def check_all(text: str, meta: dict, term_table: str | None,
     if claim_body is None:
         rep.add("SKIP", "C1–C15 权利要求检查", "未定位到权利要求书正文")
     else:
-        check_claims(claim_body, meta, term_table, rep)
+        check_claims(claim_body, meta, term_table, rep, scan_terms=False)
     check_abstract(abstract, rep)
+    if selected in ("disclosure", "unknown"):
+        blocks = {DOCUMENT_KINDS[selected] + "全文": text}
+    else:
+        bodies = {"claims": claim_body, "specification": spec_body, "abstract": abstract}
+        blocks = {DOCUMENT_KINDS[key]: body for key, body in bodies.items()
+                  if body is not None or selected in ("application", key)}
+        # Include titles, captions and text missed by heuristic section boundaries.
+        if (sections or selected == "application") and any(line.strip() for line in remaining):
+            blocks["其他提取文字"] = "\n".join(remaining)
+    check_terms(blocks, term_table, rep)
     check_package(text, meta, rep)
 
 
@@ -323,7 +384,7 @@ def check_specification(spec_body: str, request_form: str | None, rep: Report) -
             a, b = max(0, m.start() - 14), min(len(text), m.start() + len(w) + 14)
             border.append((w, "…" + text[a:b].replace("\n", " ") + "…"))
     if border:
-        rep.add("WARN", "S8 说明书含边界宣传词（需判断是否已给出可核查指标）",
+        rep.add("WARN", "S8 核对词语的技术含义（如最优解、相位领先）及评价依据",
                 "\n".join(f"「{w}」 {c}" for w, c in border[:6]))
 
     if re.search(r"SEQ\s*ID\s*NO", text, re.I):
@@ -364,7 +425,8 @@ def check_specification(spec_body: str, request_form: str | None, rep: Report) -
             "需要附图图像本身；文本侧无法确认标记是否实际出现在图中")
     rep.add("SKIP", "F5/F6/F7 附图注释、线条、版心框线", "需渲染后目视检查")
 
-def check_claims(block: str, meta: dict, term_table: str | None, rep: Report) -> None:
+def check_claims(block: str, meta: dict, term_table: str | None, rep: Report,
+                 *, scan_terms: bool = True) -> None:
     numbers, claims = extract_claims(block)
     lines = block.splitlines()
     if not claims:
@@ -502,18 +564,8 @@ def check_claims(block: str, meta: dict, term_table: str | None, rep: Report) ->
         else:
             rep.add("PASS", "C12 无多项从属叠加引用")
 
-        if term_table and os.path.exists(term_table):
-            allowed, forbidden = read_term_table(term_table)
-            claim_text = "\n".join(claims.values())
-            fh = [w for w in forbidden if w in claim_text]
-            if fh:
-                rep.add("FAIL", "C2/T4 权利要求使用了术语表禁用词",
-                        "、".join(fh[:10]), "细则第22条第三款")
-            else:
-                rep.add("PASS", "C2/T4 权利要求未使用禁用术语")
-        else:
-            rep.add("SKIP", "C2/T3/T4 术语一致性",
-                    "未提供术语表（--term-table）；术语与说明书逐字一致需人工比对")
+    if scan_terms:
+        check_terms({"权利要求书": block}, term_table, rep)
 
 def check_abstract(abstract: str | None, rep: Report) -> None:
     if not abstract:
@@ -538,6 +590,9 @@ def check_abstract(abstract: str | None, rep: Report) -> None:
             rep.add("FAIL", "A5 摘要含商业性宣传用语", "、".join(ah), "细则第26条第二款")
         else:
             rep.add("PASS", "A5 摘要无明确商业宣传用语")
+        ambiguous = [w for w in PROMO_BORDER if w in abstract]
+        if ambiguous:
+            rep.add("WARN", "A5 核对词语的技术含义及评价依据", "、".join(ambiguous))
 
         if not re.search(r"(技术领域|属于.{2,20}领域)", abstract[:80]):
             rep.add("WARN", "A1 摘要首段未写明所属技术领域", abstract[:60])
@@ -624,6 +679,54 @@ DEMO_BAD = """# 一种示例方法
 """
 
 
+def test_terms() -> None:
+    import tempfile
+    from pathlib import Path
+
+    for kind, code in (("specification", "S8 "), ("abstract", "A5 ")):
+        rep = Report()
+        check_all("相位领先时在给定约束下求最优解。", {"kind":"text"}, None, None, rep, kind)
+        statuses = [s for s, item, _, _ in rep.rows if item.startswith(code)]
+        if "WARN" not in statuses or "FAIL" in statuses:
+            raise AssertionError(f"{kind} 将技术术语直接判为宣传用语")
+    with tempfile.TemporaryDirectory() as temp:
+        table = Path(temp) / "terms.tsv"
+
+        def run(body: str, kind: str, path: str | None = str(table)) -> list[tuple[str, str]]:
+            rep = Report()
+            check_all(body, {"kind": "text"}, path, None, rep, kind)
+            return [(status, item) for status, item, _, _ in rep.rows if item.startswith("T4 ")]
+
+        table.write_text("中文术语\t英文对应\t缩写\t定义\t首次出现\t禁用词\t依据来源\n"
+                         "基准位置\treference position\t—\t定义，条件,说明\t[0003]\t旧基准、旧称\t材料\n"
+                         "测量区\tmeasurement zone\t—\t定义，含逗号\t[0005]\t—\t材料\n",
+                         encoding="utf-8-sig")
+        if read_term_table(str(table)) != (["基准位置", "测量区"], ["旧基准", "旧称"]):
+            raise AssertionError("TSV 定义中的逗号导致列错位")
+        for kind in ("claims", "specification", "abstract", "disclosure"):
+            if [s for s, _ in run("旧基准", kind)] != ["FAIL"]:
+                raise AssertionError(f"{kind} 禁用词漏检")
+        if [s for s, _ in run("[0003] 基准位置", "abstract")] != ["PASS"]:
+            raise AssertionError("区段编号被误当禁用词")
+        body = "旧称\n说明书摘要\n旧称\n权利要求书\n1. 旧称。\n说明书\n技术领域\n旧称"
+        hits = run(body, "application")
+        if len(hits) != 4 or any(status != "FAIL" for status, _ in hits):
+            raise AssertionError("申请文本的分区检查缺漏")
+        if run("", "claims")[0][0] != "SKIP" or run("正文", "abstract", None)[0][0] != "SKIP":
+            raise AssertionError("空正文或缺少术语表不应通过")
+        table = Path(temp) / "terms.csv"
+        table.write_text('禁用/易混词,定义,术语\n"旧词,旧写法","甲,乙，丙",新词\n', encoding="utf-8")
+        if read_term_table(str(table)) != (["新词"], ["旧词", "旧写法"]):
+            raise AssertionError("CSV 列顺序或引号处理错误")
+        for invalid in ("", "术语,禁用词\n", "术语,定义\n甲,乙\n", "术语,禁用词\n甲,乙,丙\n"):
+            table.write_text(invalid, encoding="utf-8")
+            if [s for s, _ in run("正文", "claims", str(table))] != ["FAIL"]:
+                raise AssertionError("术语表错误时不应通过")
+        table.write_text("术语,禁用词\n甲,无\n", encoding="utf-8")
+        if [s for s, _ in run("正文", "claims", str(table))] != ["SKIP"]:
+            raise AssertionError("无可查词时不应通过")
+
+
 def self_test() -> int:
     rep = Report()
     meta = {"path": "<self-test:bad>", "kind": "text", "chars": len(DEMO_BAD),
@@ -668,7 +771,12 @@ def self_test() -> int:
         print("[self-test] 失败：交底书内的显式权项区段或独立权利要求书编号处理有误")
         return 1
 
-    print("[self-test] 通过：正式申请错误样例、交底书误报、混合章节边界及重复权项编号")
+    try:
+        test_terms()
+    except (AssertionError, OSError, ValueError, csv.Error) as exc:
+        print(f"[self-test] 术语测试失败：{exc}")
+        return 1
+    print("[self-test] 通过：正式申请错误、交底书误报、章节边界、重复权项、术语表解析及分区禁用词")
     return 0
 
 
@@ -695,13 +803,17 @@ def main(argv: list[str]) -> int:
     if not os.path.exists(args.path):
         sys.exit(f"文件不存在：{args.path}")
 
-    text, meta = read_text(args.path)
+    try:
+        text, meta = read_text(args.path)
+    except (UnicodeError, OSError, zipfile.BadZipFile) as exc:
+        print(f"无法读取正文，请检查 UTF-8 编码或 DOCX 文件。{exc}", file=sys.stderr)
+        return 2
     meta["path"] = args.path
     rep = Report()
     check_all(text, meta, args.term_table, args.request_form, rep, args.kind)
     out = rep.render(meta)
     if args.quiet:
-        print(f"违规 {rep.count('FAIL')}，待确认 {rep.count('WARN')}，"
+        print(f"未通过 {rep.count('FAIL')}，待确认 {rep.count('WARN')}，"
               f"未检查 {rep.count('SKIP')}，通过 {rep.count('PASS')}")
     else:
         print(out)

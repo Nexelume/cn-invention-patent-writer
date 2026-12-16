@@ -1,0 +1,212 @@
+"""用临时虚构合稿测试命令行。运行 python -I -B -X utf8 test_workflow.py"""
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ENTRY = Path(__file__).resolve().parents[1] / "scripts" / "patent_workflow.py"
+
+
+def manuscript(title, field, problem, abstract, claims, example):
+    return (f"# {title}\n\n## 说明书摘要\n本发明属于{field}领域。{abstract}\n\n## 权利要求书\n"
+            f"1. {title}，其特征在于，{claims}\n\n## 说明书\n{title}\n"
+            f"### 技术领域\n本发明涉及{field}。\n### 背景技术\n{problem}\n"
+            f"### 发明内容\n{abstract}\n### 附图说明\n本例无附图。\n"
+            f"### 具体实施方式\n实施例一\n{example}\n")
+
+
+class WorkflowTests(unittest.TestCase):
+    def setUp(self):
+        workspace = tempfile.TemporaryDirectory(prefix="patent test ")
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name)
+        self.base = self.root / "基准稿.md"
+        self.draft = self.root / "修订稿.md"
+        self.revision = ("--mode", "revision", "--base", self.base, "--draft", self.draft)
+
+    def cli(self, command, *args, reject=False):
+        result = subprocess.run(
+            [sys.executable, "-I", "-B", "-X", "utf8", ENTRY, command,
+             "--project", self.project, *args],
+            cwd=self.root, capture_output=True, encoding="utf-8", timeout=30,
+        )
+        message = f"{command} ({result.returncode})\n{result.stderr}\n{result.stdout[:1000]}"
+        self.assertNotIn("Traceback", result.stderr)
+        if reject:
+            self.assertEqual(result.returncode, 1 if command == "verify" else 2, message)
+        elif command == "scan":
+            self.assertIn(result.returncode, (0, 1), message)
+        else:
+            self.assertEqual(result.returncode, 0, message)
+        return result.stdout
+
+    def init(self, title, folder="甲项目"):
+        self.project = self.root / folder
+        self.project.mkdir()
+        self.cli("init", "--title", title)
+
+    def record(self, event, reject=False):
+        path = self.root / "决定.json"
+        path.write_text(json.dumps(event, ensure_ascii=False), encoding="utf-8")
+        self.cli("record", "--event", path, reject=reject)
+        path.unlink()  # 后续命令只能依赖已持久化的决定。
+
+    def scan(self, old, new):
+        self.base.write_text(old, encoding="utf-8")
+        self.draft.write_text(new, encoding="utf-8")
+        report = json.loads(self.cli("scan", *self.revision))
+        self.assertTrue(report["fingerprint"])
+        items = report["items"]
+        self.assertTrue(items)
+        self.assertTrue(all(i["id"] and i["prompt"] for i in items))
+        self.assertEqual(len(items), len({i["id"] for i in items}))
+        return report
+
+    def verify(self, report, answers, reject=False):
+        path = self.root / "答卷.json"
+        data = {"fingerprint": report["fingerprint"], "answers": answers}
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        result = json.loads(self.cli("verify", *self.revision, "--answers", path, reject=reject))
+        self.assertEqual(result["status"], "blocked" if reject else "reviewed")
+        self.assertEqual(bool(result["blockers"]), reject)
+
+    def test_textile_regressions_and_body_changes(self):
+        title = "一种织物送进装置"
+        self.init(title)
+        self.record(dict(id="D1", decision="权项保留导向辊，摘要删除旧称，压辊为可选部件。",
+                         source="模拟评审第2条", rules=[
+                             dict(kind="require", terms=["导向辊"], scope="claims"),
+                             dict(kind="forbid", terms=["老式卷轴"], scope="abstract"),
+                             dict(kind="manual", check="不装压辊时能否独立送进织物？")]))
+        self.assertIn("D1", self.cli("status"))
+        old = manuscript(title, "纺织机械", "织物在送进时容易偏斜。", "卷轴带动织物。", "包括卷轴和导向辊。",
+                         "导向辊支承织物，可选地安装压辊。\n送进速度提高了2.5%。")
+        new = old.replace("卷轴带动", "老式卷轴带动", 1).replace("和导向辊", "")
+        new = new.replace("可选地", "必须").replace("提高", "降低")
+        report = self.scan(old, new)
+        self.assertCountEqual([(r["decision_id"], r["kind"], r["status"])
+                               for r in report["regressions"]],
+                              [("D1", "require", "fail"), ("D1", "forbid", "fail"),
+                               ("D1", "manual", "manual")])
+        self.assertEqual(len(report["blockers"]), 2, report["blockers"])
+        self.assertTrue(any("不装压辊" in item["prompt"] for item in report["items"]))
+        for before, after, tag in [("可选地", "必须", "可选变必要"),
+                                   ("提高了2.5%", "降低了2.5%", "数值方向翻转")]:
+            with self.subTest(change=before):
+                self.assertTrue(any(c["scope"] == "specification" and c["location"]
+                                    and any(tag in label for label in c["tags"])
+                                    and before in c["before"] and after in c["after"]
+                                    for c in report["changes"]), report["changes"])
+
+    def test_coating_scope_and_regression(self):
+        title = "一种薄膜输送方法"
+        self.init(title)
+        self.record(dict(id="F1", decision="弃用接触式探针及原有名称。", source="模拟会议纪要第4条",
+                         rules=[dict(kind="forbid", terms=["接触式探针", "触针量具"])]))
+        old = manuscript(title, "涂布工艺", "薄膜卷绕时会偏移。", "通过导向轮调整薄膜的位置。",
+                         "采用导向轮调整薄膜的位置。\n2. 根据权利要求1所述的方法，其特征在于，采用双轮。",
+                         "还可采用测距仪。\n薄膜偏移量比原方案低1.8毫米。")
+        terms = self.root / "terms.tsv"
+        terms.write_text("中文术语\t禁用词\n导向轮\t导转元件\n", encoding="utf8")
+        self.revision = ("--mode", "wording", "--base", self.base, "--draft", self.draft,
+                         "--terms", terms)
+        self.assertFalse(self.scan(old, old.replace("薄膜的位置", "薄膜位置"))["blockers"])
+        for a, b, reason in [
+            ("低1.8", "高1.8", "方向反转"),
+            ("测距仪。", "测距仪。试验表明两部件产生协同效果。", "验证或归因"),
+            ("测距仪。", "测距仪。全线统一使用接触式 探针。", "F1"),
+            ("测距仪。", "测距仪。任何工况必须采用单一轮型。", "强制性"),
+            ("还可采用", "必须采用", "可选与必要"),
+            ("导向轮", "导转元件", "T4"),
+            ("根据权利要求1", "根据权利要求8", "C10"),
+        ]:
+            with self.subTest(reason=reason):
+                result = self.scan(old, old.replace(a, b, 1))
+                self.assertEqual(result["status"], "blocked")
+                self.assertTrue(any(reason in msg for msg in result["blockers"]), result["blockers"])
+        self.revision += ("--allow-section", "specification")
+        result = self.scan(old, old.replace("采用双轮", "采用单轮"))
+        self.assertTrue(any("授权之外" in msg for msg in result["blockers"]))
+
+    def test_irrigation_decision_replacement(self):
+        title = "一种滴灌控制方法"
+        self.init(title)
+        old = manuscript(title, "农田灌溉", "单次供水过量会淹苗。",
+                         "根据土壤含水率启停滴灌。", "采集含水率并启闭阀门。",
+                         "按定时器设置开启阀门。")
+        new = old.replace("定时器设置", "含水率阈值")
+        event = dict(id="D1", decision="保留定时器。", source="模拟记录第1条",
+                     rules=[dict(kind="require", terms=["定时器"])])
+        self.record(event)
+        original = json.loads(self.cli("status", "--history"))
+        first = self.scan(old, new)
+        self.assertEqual(first["regressions"][0]["status"], "fail")
+        replacement = dict(id="D2", decision="取消定时器。", source="模拟记录第2条",
+                           rules=[dict(kind="forbid", terms=["定时器"])], replaces="D1")
+        self.record(dict(replacement, replaces="D999"), reject=True)
+        self.record(dict(event, decision="改用雨量计。"), reject=True)
+        self.assertEqual(json.loads(self.cli("status", "--history")), original)
+        self.record(replacement)
+        status = json.loads(self.cli("status", "--history"))
+        self.assertEqual([r["id"] for r in status["events"]], ["D1", "D2"])
+        self.assertEqual([r["id"] for r in status["active"]], ["D2"])
+        second = self.scan(old, new)
+        self.assertNotEqual(first["fingerprint"], second["fingerprint"])
+        self.assertEqual([(r["decision_id"], r["status"]) for r in second["regressions"]],
+                         [("D2", "pass")])
+
+    def test_sorting_answers_and_project_isolation(self):
+        title = "一种纸张分拣装置"
+        self.init(title)
+        old = manuscript(title, "纸张输送", "纸张偏移时难以入盒。",
+                         "推板将纸张推入纸盒。", "包括纸盒和沿导轨向所述纸盒移动的推板。",
+                         "推板沿导轨移动，把纸张推入纸盒。")
+        new = old.replace("把纸张", "将纸张")
+        report = self.scan(old, new)
+        self.assertFalse(report["blockers"])
+        rows = [
+            ("mechanism", "实施例一与背景技术", "导轨限定推板行程，推板把纸送入盒内，移除推板则无法推纸。"),
+            ("coverage", "两稿权利要求书第1项", "两稿均仅有纸张分拣装置独立项，未增删保护分支。"),
+            ("evidence", "说明书发明内容、摘要末句", "仅说明推纸入盒的用途，没有效率比较或实测结论。"),
+            ("prose", "实施例一「将纸张推入纸盒」", "动作主体仍为推板，术语与摘要中的纸盒一致。"),
+            ("claim.1", "权利要求1、具体实施方式", "独立项无引用，纸盒、推板及导轨的配合见实施例一。"),
+            ("formula", "合稿全文含权利要求1", "全文仅描述移动关系，无公式或计算步骤。"),
+            ("visuals", "说明书附图说明及全文", "本例无附图，正文也未引用表格。"),
+            ("change.1", "两稿实施例一第1句", "仅将介词“把”改为“将”，不改变推板的运动方向。"),
+            ("scope-check", "基准稿与修订稿的实施例一", "修订仅涉及送纸句的措辞，未改动独立项和摘要。"),
+            ("history-check", "甲项目初始记录共0条", "新项目没有已确认的历史决定，本轮仅核对这两份合稿。"),
+            ("form-check", "合稿权利要求1及摘要", "本例无独立术语表，逐处对照推板和纸盒的命名，均一致。"),
+        ]
+        answers = [dict(id=k, verdict="na" if k in ("formula", "visuals") else "pass",
+                        evidence=e, finding=f) for k, e, f in rows]
+        self.assertCountEqual([r[0] for r in rows], [item["id"] for item in report["items"]])
+        self.verify(report, answers)
+        for key, bad in [("漏审", answers[1:]), ("重复", answers + answers[:1]),
+                         ("套话", [dict(a, verdict="pass", finding=f"该项{n}已经检查清楚。")
+                                   for n, a in enumerate(answers)]),
+                         ("未解决", [dict(answers[0], verdict="fail")] + answers[1:]),
+                         ("无依据", [dict(answers[0], evidence=" ")] + answers[1:])]:
+            with self.subTest(reason=key):
+                self.verify(report, bad, reject=True)
+        for key, before, after in [("基准改动", old.replace("沿", "顺着"), new),
+                                   ("修订改动", old, new.replace("沿", "顺着"))]:
+            with self.subTest(reason=key):
+                self.assertNotEqual(self.scan(before, after)["fingerprint"], report["fingerprint"])
+                self.verify(report, answers, reject=True)
+        self.scan(old, new)
+        self.record(dict(id="D1", decision="纸盒须保留。", source="模拟补充记录第1条",
+                         rules=[dict(kind="require", terms=["纸盒"], scope="claims")]))
+        self.verify(report, answers, reject=True)
+        self.init(title, "乙项目")
+        other = self.scan(old, new)
+        self.assertEqual(other["regressions"], [])
+        self.assertNotEqual(other["fingerprint"], report["fingerprint"])
+        self.verify(report, answers, reject=True)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

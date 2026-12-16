@@ -10,14 +10,23 @@ Use this reference to route the requested output and prevent partial delivery fr
 | Concept outline | confirmed technical problem, grounded candidate mechanism, expected effect, open design choices | source traceability and unresolved choices |
 | Patent-point mining | grounded candidate cards, ranking only where alternatives exist, evidence gaps, split recommendation where applicable | problem and material check; no unsupported novelty claim |
 | Prior-art search | source register, queries, feature matrix, exact citations, limitations | bibliographic and passage verification |
-| Technical disclosure | title, field, background, problem, solution, effects and implementable embodiment, plus figures, alternatives or protection suggestions as requested or useful | compare mechanism and embodiments, mark pending facts and decisions, identify missing requested items |
-| Claims | actual independent and dependent claim language with corresponding claim types where supported | support mapping, unity, dependencies and scope |
+| Technical disclosure | title, field, background, problem, solution, effects and implementable embodiment, plus figures, alternatives or protection suggestions as requested or useful | compare [mechanism](mechanism-review.md) and embodiments, [evidence](evidence.md), pending facts and decisions |
+| Claims | actual independent and dependent claim language with corresponding claim types where supported | [bidirectional coverage](claim-coverage.md), alternative dependencies, unity and scope |
 | Full application package | actual claims, specification, abstract, applicable drawings and abstract figure, plus requested forms or confirmed filing data | inventory and formal checks for each component, cross-document consistency |
 | Office-action preparation | cited-reference feature map, response positions, amendments, evidence | distinguish novelty from inventive step |
 | DOCX delivery | template-preserving editable files and change record | structural and visual QA where possible |
 | Audit only | findings, severity, evidence, recommended corrections | no silent file mutation |
 
-For a request to create a disclosure or filing text, or to change its technical spine, apply the [problem and material check](project-intake.md#problem-and-material-check) and assess the retained chain before drafting. If either is insufficient, report the blocked deliverable and return active discovery findings instead. A concept developed or changed in Explore also needs the [drafting handoff](idea-discovery.md#handoff-to-drafting). An audit or formal check of an existing draft can still proceed within scope.
+创作交底书、申请稿或改变技术主线时，按[资料核对](project-intake.md#problem-and-material-check)检查依据。由探索转入起草的方案另核[交接条件](idea-discovery.md#handoff-to-drafting)。资料不足时说明受影响的内容及最小缺项，继续完成有依据的部分。只有委托包含探索时才转入探索，不用其他交付物替换用户要求的工作。
+
+## 多轮修订与验收
+
+完整任务按[项目决策与审查流程](revision-workflow.md)执行。每次扫描只核对传入的稿件，合稿与实际分件分别检查。决策记录中的规则失败不能由人工答卷覆盖。带完整性校验的答卷也不能替代原件核对。
+
+1. **定基准。** 标出本轮使用的原稿版本、已确认的[决定](technical-decisions.md)、待解决问题和不改项。涉及已提交的申请时，另列最初提交材料。改稿差异对照本轮原稿，增删、概括或重组的公开依据另回查最初材料中相应特征及其组合。后续实验或新决定单列，缺原件时明确未核。
+2. **按授权改。** 逐项记录问题位置、获准操作及修改去向。纯表达修改核对[技术等义](prose.md)，公式精简核对[逐式去向](formula-review.md)，实质改动复核[保护路径](claim-coverage.md)与[效果依据](evidence.md)。必要联动超出指定范围时保留原件，单列依赖关系与影响。
+3. **双向验收。** 从要求查落实，从差异查授权。意外增删、被排除方案变相回流、可选变必选、并列变串行、预期变实测等均需复核。撤回本轮无依据的改动，保留用户已有修改。不能确认时保留争议原文并标出未决处。
+4. **查实际交付件。** 复查受影响的权项引用、实施例条件、结果来源、公式、图中箭头与编号、摘要和分件。逐项确认合稿与分件一致，数量一致不足以判定。只交付局部时不宣称全稿通过。工作记录与正文分开，不额外输出用户没要的附件。
 
 ## Closure report
 
@@ -25,6 +34,6 @@ Report the protection assessment (technical distinction, search limits, sufficie
 
 For disclosures, identify protection suggestions and pending decisions as working material. For filing-oriented text, keep drafting notes outside the intended filing version and list missing mandatory components in the closure report. A list of figure descriptions records intended drawings. When drawings are requested, verify the drawing files themselves.
 
-Always state requested deliverables, delivered files or sections, checks actually run, checks not run and why, unresolved evidence or legal uncertainty, and the next actionable step. “Drafted” is not “complete” unless the requested gates passed.
+For a complete package, state requested deliverables, delivered files or sections, checks actually run, checks not run and why, unresolved evidence or legal uncertainty, and the next actionable step. “Drafted” is not “complete” unless the requested gates passed.
 
-Drafted or revised patent text additionally reports: the field of art and classification used, the size of the term table, which terms were sourced from standards or literature, and any remaining `【术语待核】`. See [terminology.md](terminology.md). Filing-oriented deliverables also report the formal-checklist items that could not be checked. See [formal-checklist.md](formal-checklist.md).
+For full drafting or revision, record internally and summarize when relevant: the field of art and classification used, the size of the term table, which terms were sourced from standards or literature, and any remaining `【术语待核】`. See [terminology.md](terminology.md). Filing-oriented deliverables also report the formal-checklist items that could not be checked. See [formal-checklist.md](formal-checklist.md).

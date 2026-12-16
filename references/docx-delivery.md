@@ -14,7 +14,7 @@ Use this reference when the requested output is a Word document based on a suppl
 
 - Put the main inventive concept first in every problem/innovation matrix.
 - Keep title, technical field, background, problem/innovation matrix, practicality, embodiments, drawings, and sequence-list sections aligned with the original template.
-- Remove drafting notes, confirmation lists, or disclaimers only when the user asks for a final version. Preserve the evidence boundary by changing unsupported results into design settings or acceptance criteria, not by asserting them as measured facts.
+- Remove drafting notes, confirmation lists, or disclaimers only when the user asks for a final version. Only classify an unsupported result as a design setting or acceptance criterion if its source explicitly supports that label. Otherwise flag or qualify it outside the filing text.
 - Use black-and-white patent-style line drawings unless the template or user requires another style. Every figure number and component name must agree with the text.
 
 ## Verification

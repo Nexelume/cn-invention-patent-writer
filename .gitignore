@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*.zip
+.patent-review/
+专利资料库/
+资料索引.html
+资料.sqlite3*
+原文/

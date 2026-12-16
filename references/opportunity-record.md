@@ -9,7 +9,7 @@ python -X utf8 scripts/check_discovery.py <record.json>
 python -X utf8 scripts/check_discovery.py -
 ```
 
-With `-`, pass the JSON on stdin using the host tool. The script is read-only. Exit 0 means structurally valid; it can still return `OPPORTUNITY_MAP` or `ROUTE_COMPARISON` with no recommendation or handoff. `patent_validation` lists only routes permitted by this workflow to **start** patent validation. Exit 1 means the specified rule was not satisfied. This check cannot verify cited text, real novelty or semantic equivalence. Review those against original evidence; a convenient synonym can evade mechanical duplicate detection.
+With `-`, pass the JSON on stdin using the host tool. With no archive option the script is read-only. For authorized archival of a completed ASSESS event use the [direction library](local-library.md) and --archive with the intended direction key. Select a single route with --route if needed. Exit 0 means structurally valid; it can still return `OPPORTUNITY_MAP` or `ROUTE_COMPARISON` with no recommendation or handoff. `patent_validation` lists only routes permitted by this workflow to **start** patent validation. Exit 1 means the specified rule was not satisfied. This check cannot verify cited text, real novelty or semantic equivalence. Review those against original evidence; a convenient synonym can evade mechanical duplicate detection.
 
 ## Record fields and order
 

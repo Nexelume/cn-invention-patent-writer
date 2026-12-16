@@ -1,16 +1,16 @@
 # Terminology discipline
 
-Use this reference before drafting any deliverable text, and again in the final audit. The rule it implements is absolute: **a patent must be written in the established technical terminology of its own field.**
+优先使用本领域约定俗成的术语。完整稿先整理术语表，再核对各分件。局部审查只查受委托的用语及直接相关的指代。
 
 Terminology affects whether the description is clear and complete (专利法第二十六条第三款), whether the claims are supported and define their scope clearly and concisely (第二十六条第四款), and whether a later amendment adds matter (第三十三条). Use terms that identify the actual technical object and mechanism.
 
 ## Rule
 
-1. **Name the field first.** Before writing a sentence, state the field in one line and the classification context if available (IPC/CPC main group, or the closest 分类号 found during prior-art search). The field determines the vocabulary; the vocabulary does not determine the field.
+1. **Name the field first.** In the working notes, identify the field and the classification context if available (IPC/CPC main group, or the closest 分类号 found during prior-art search). The field determines the vocabulary; the vocabulary does not determine the field.
 2. **Use the field's own words.** Every technical noun, quantity, operation, and unit must be the term a practitioner in that field would use in a paper, a standard, or a product datasheet — not a general-purpose synonym, not a translation of convenience, not a word borrowed from a neighbouring field.
-3. **One concept, one term, everywhere.** Title, abstract, claims, specification, embodiments, and figures use the same term for the same thing. Synonym rotation is a defect, not variety. The claim term and the specification term must match verbatim (细则第 22 条第三款).
-4. **No invented terms.** Do not coin a term to make the invention sound novel. If the field has no term for the thing, either it is not a technical feature, or it must be defined explicitly in the specification at first use and used consistently afterwards.
-5. **Label uncertainty instead of substituting a generic word.** When the correct domain term is unknown, write the candidate term followed by `【术语待核】`, propose two or three alternatives with their sources, and ask. Never silently downgrade to a generic word such as 模块、装置、单元、数据、信息、处理.
+3. **同一概念在同一层级统一用词。** 对照权利要求、说明书、摘要与附图中同一对象的名称和指代。上位概念与具体实例、不同阶段的对象或作用量分别命名，说明对应关系。避免全局替换改变概括层次、动作主体或保护范围。
+4. **No invented terms.** Do not coin a term to make the invention sound novel. If a new technical object lacks an established term, define it descriptively at first use, state its distinguishing operation or structure and use the term consistently.
+5. **标明术语疑点。** 在内部工作记录中用 `【术语待核】` 标明位置、歧义及备选依据。只读审查时在答复中指出，不在原稿或提交稿中插入标记。仅在对象范围与作用清楚时使用“模块”“装置”等类名。
 6. **Multi-field inventions keep both vocabularies.** For a cross-domain chain (for example acoustics plus machine learning, or mechanics plus control), use each field's own terms and add one sentence at the junction that states how the two vocabularies refer to the same object. Do not flatten one field into the other's words.
 
 ## Cross-domain mechanism check
@@ -34,7 +34,7 @@ Every non-obvious term in the term table carries the source it came from. A term
 
 ## Term table (build before drafting)
 
-Maintain one table and attach it to the working notes. It is the artefact the audit runs against.
+复用项目术语表。自动检查用 UTF-8 TSV 或标准 CSV，表头至少含“中文术语”和“禁用词”或“禁用/易混词”。CSV 字段含半角逗号、双引号或换行时按 CSV 规范引号转义。不要把 Markdown 表作为 TSV 传入。
 
 | 中文术语 | 英文对应 | 缩写 | 定义（一句话，含单位/量纲） | 首次出现位置 | 禁用/易混词 | 依据来源 |
 |---|---|---|---|---|---|---|
@@ -42,8 +42,8 @@ Maintain one table and attach it to the working notes. It is the artefact the au
 Rules for the table:
 
 - Fill the 定义 column with what the term denotes in this invention, not a dictionary definition.
-- The 禁用/易混词 column is what prevents synonym drift: list the words that must **not** be used, including the general word the user or the source material happened to use.
-- An abbreviation appears once as 中文全称（英文全称，缩写）at first use, then only as the abbreviation. Never introduce an abbreviation that is used only once.
+- 将明确禁用的词写入禁用列。多个词用顿号分隔。仅在特定语境易混的词另记适用条件，人工判断。禁用概念与排除的技术方案另查[技术决策](technical-decisions.md)。
+- 缩写需要时在各独立阅读的文件首次出现处说明全称和含义。避免无益的缩写，维护权项指代和引用基础。
 - Quantities carry units in the table, so that the specification, the claims, and any formula agree.
 
 ## Field-specific traps
@@ -57,26 +57,22 @@ Rules for the table:
 
 ## Audit pass
 
-Run these before delivery; most are mechanically checkable against the term table.
+[scripts/check_form.py](../scripts/check_form.py) 的术语表功能只在可读取文字中做 T4 字面匹配。机助项目需注明脚本、实际检索范围及人工判断。未提供术语表或未检查的图中文字不得报通过。不要用匹配数量替代技术判断。
 
-| # | Check | |
+| 编号 | 核对内容 | 方法 |
 |---|---|---|
-| T1 | 领域与分类已明确写出 | `[机]` |
-| T2 | 术语表中每个术语都能定位到首次出现位置 | `[机]` |
-| T3 | 全文只使用术语表中的词，无同义替换 | `[机]` |
-| T4 | 禁用/易混词在全文出现次数为零 | `[机]` |
-| T5 | 权利要求术语与说明书术语逐条一致 | `[机]` |
-| T6 | 缩写首次出现有全称，且全文只出现缩写 | `[机]` |
-| T7 | 量、符号、单位与术语表一致，符号无复用 | `[机]` |
-| T8 | 无自造词、无营销词、无未定义比喻 | `[人]` |
-| T9 | 跨领域概念已说明术语对应关系、实际输入、具体操作、改变的后续行为及可观察差异；机制未明确的概念未进入发明主线 | `[人]` |
-| T10 | 上位概括处有说明书支撑，未超出公开范围 | `[人]` |
-| T11 | `【术语待核】` 已全部清零或列入待确认清单 | `[机]` |
+| T1 | 领域与可核实的分类依据，未知时如实记录 | 人工 |
+| T2 | 术语首次出现位置、定义及后续指代 | 定位后人工核对 |
+| T3 | 同一对象前后是否换名，同一名称是否指不同对象 | 逐义核对 |
+| T4 | 已列禁用词是否出现，是否为子串、否定用法或内部引用 | 机查命中，人工确认 |
+| T5 | 权利要求和说明书中指同一对象的术语及定义是否一致 | 逐项比对 |
+| T6 | 缩写、全称和可独立阅读性 | 定位后人工核对 |
+| T7 | 量、符号、单位、下标和归一化基准是否一致 | 联查公式与正文 |
+| T8 | 自造术语、宣传用语、未定义比喻 | 人工 |
+| T9 | 跨领域概念对应的输入、操作、后续作用及可观察差异 | 人工推演 |
+| T10 | 上位概括与实际公开的范围及适用条件 | 人工 |
+| T11 | 待核术语是否已解决或列入内部确认清单 | 搜索标记并复核 |
+| T12 | 动作主体、操作对象、结果和条件归属 | 人工 |
+| T13 | 段落用途、因果及步骤依赖，叙述顺序与执行顺序 | 人工 |
 
-T3 and T4 are the two that catch the most real defects: synonym rotation and the user's own colloquial words leaking into the text.
-
-## Reporting
-
-In the closure report, state: the field and classification used, how many terms the table holds, which terms were sourced from standards or literature, which were confirmed by the user, and which remain `【术语待核】`. Do not report "terminology consistent" unless T3 to T7 were actually run.
-
-Terminology work is technical drafting support, not legal advice; a patent attorney reviews the final wording.
+按[专业表达](prose.md)核查 T12、T13，仅查术语时不扩项。按委托说明术语依据、实际覆盖的文件或段落和未核项。仅 T4 无命中时，表述为“已检文字未命中表列禁用词”。合稿还要核对分件、图内文字和公式，T3 至 T7 未全部核完时不作全文一致判断。

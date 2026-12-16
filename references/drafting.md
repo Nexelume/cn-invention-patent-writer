@@ -14,7 +14,7 @@ If this sentence contains several “and independently also” branches, test wh
 
 Retain the template's problem labels exactly when the user requests it. Populate each row as:
 
-- problem: a concrete technical deficiency in the closest prior art;
+- problem: a specific design constraint or a technical deficiency of the actual baseline. Attribute a deficiency to a publication only when verified.
 - innovation: the distinguishing technical means that resolves that deficiency;
 - effect: the result directly caused by that means;
 - evidence status: measured, calculated, proposed, configured, acceptance criterion, or unknown.
@@ -23,29 +23,22 @@ The main problem and main innovation must cover the independent-claim spine. Sec
 
 ## Claims architecture
 
-For a data-driven or control method, the independent claim should specify the applicable parts of this chain:
+按保护对象逐项确定必要特征。对信号处理、算法与控制方法，先指明技术对象、实际可得的输入和数据对应关系，再写清区别操作怎样改变输出及其用途。模型预测参数、求解器计算结果、设备执行动作应各有明确主体。仅在说明书支持相应范围时作功能性概括。
 
-1. obtaining defined industrial data;
-2. establishing the material, object, spatial, temporal, or process association needed by later steps;
-3. generating a state, candidate set, prediction, or control quantity;
-4. applying the distinguishing rule, constraint, calibration, optimization, or control mechanism;
-5. producing and executing a disposition or control action;
-6. recording or feeding back the result when it is part of the technical loop.
+涉及多阶段方案时，按材料选取下列环节。求解可以发生在训练或实际使用中，独立评价可以发生在系统之外。表格顺序不规定操作时序。
 
-Use functional wording only when the description supports multiple implementations. Avoid claiming merely “using AI to improve quality”. Explain what is predicted, for which candidate action, under which constraint, how uncertainty changes execution, and what downstream system receives the result.
+| 环节 | 需要说明的关系 | 易引入的错误限定 |
+|---|---|---|
+| 训练 | 哪些样本用于计算、哪些用于损失，哪些量固定、哪些量更新，保存什么 | 将训练所需的完整数据或反馈写成使用条件 |
+| 实际使用 | 当时可得的输入、保存的参数、预测量及去向 | 要求每次使用时重新训练或取得评价标签 |
+| 求解 | 输入如何确定问题，哪些参数改变方程，哪些只改变计算过程，怎样得到输出 | 将某种可替换算法、精度或迭代次数写成共同条件 |
+| 评价 | 用什么对象、基准和指标评价，是否实际改变后续操作 | 把独立测试写成在线反馈，混用选模数据和测试数据 |
 
-Dependent claims can progressively limit:
-
-- material identity and process-position mapping;
-- feature construction and missing/conflicting-data handling;
-- rule data structures, priorities, versions, and conflict resolution;
-- model family, action-specific heads, calibration, uncertainty, or out-of-distribution detection;
-- risk objective, thresholds, execution levels, interface fields, idempotency, and fail-safe behavior;
-- feedback samples, drift detection, and model/rule separation.
+根据[技术决策](technical-decisions.md)区分共同步骤、并列替代路径和附加步骤。只有确实参与技术作用时，才加入对象标识、风险规则、接口、反馈或审计。检查一条路径能否独立实施，再按[权项覆盖核对](claim-coverage.md)检查父项限定是否意外排除另一条路径。
 
 For a device, define the necessary components and their relationships. For a material, define the relevant constituents, ranges or structure. For a process, identify the operations and conditions that produce the stated outcome. Choose the subject matter from the disclosure.
 
-For each proposed independent feature, map `feature → why necessary → disclosure paragraph → implementation step, structure or condition`. Add a figure and reference numeral when a corresponding drawing exists. Resolve missing support before using the feature in final claims. Draft corresponding system, electronic-device and storage-medium claims where the disclosure supports each form. Place optional implementations in supported dependent claims or embodiments.
+For each proposed independent feature, map `feature → why necessary → disclosure paragraph → implementation step, structure or condition`. Add a figure and reference numeral when a corresponding drawing exists. Resolve missing support before using the feature in final claims. Draft corresponding system, electronic-device and storage-medium claims within the requested scope where the disclosure supports each form. Place optional implementations in supported dependent claims or embodiments.
 
 ## Parameters and evidence
 
@@ -56,28 +49,21 @@ Never write an unverified target as a historical outcome. For example:
 - acceptable: “系统验收标准为自动处置率不低于75%”；
 - unacceptable without evidence: “现场应用后自动处置率达到75%”。
 
-For reported results, require the dataset or production period, denominator, exclusions, comparator, version, and test protocol. Keep locked-test results separate from training, calibration, exploratory, or historical evidence.
+按[技术效果与证据核对](evidence.md)记录每项效果的依据及适用条件。旧稿中的数据要回到实际实施版本核对，再判断能否沿用。
 
 ## Embodiment sufficiency
 
 An embodiment may describe a concrete proposed implementation before any software, prototype, trained model or experiment exists. Explain how the technical steps or structures cooperate and why the result follows under the stated conditions. Use a design walkthrough, established principle or derivation when appropriate. Record engineering maturity separately and describe predicted effects as predictions. For a scheme or effect that can only be established through experiments, identify the necessary evidence and the affected scope using [legal-baseline.md](legal-baseline.md).
 
-Give at least one implementable path from inputs, components or materials to the technical result. For a data-driven or control embodiment, choose the applicable items:
-
-- inputs and sources;
-- record keys, spatial or temporal mapping, and data-quality gates;
-- candidate actions or control outputs;
-- model inputs, labels, outputs, training/calibration split, and inference path;
-- hard rules, risk or safety constraints, thresholds, and fallback behavior;
-- downstream interface, execution acknowledgement, idempotency, and fault handling;
-- audit fields and feedback update path;
-- acceptance metrics without misrepresenting them as measured results.
+给出至少一条从输入、部件或材料到技术结果的可实施路径。沿上述各适用环节写明输入来源、所需时空对应关系、各操作的输出及后续用途。若设计包含冲突处理、失败回退、校准或反馈，写明触发条件与具体处理。区分允许的替代方式和实际用于产生所列数据的方式。
 
 For mechanical, electronic or material inventions, use applicable details such as component geometry and connections, tolerances, operating limits, composition, process order, processing windows and measurement conditions. Add software or feedback details where they are part of the design.
 
-If a formula is used, define every symbol, unit or normalization, feasible set, threshold, and no-feasible-solution behavior.
+涉及公式时定义符号、单位和适用条件。涉及约束求解时交代可行域、判定条件及材料支持的异常处理。按[公式取舍与技术公开复核](formula-review.md)检查关键关系、边界及改写后的技术含义。
 
 ## Walk through the mechanism
+
+按[技术机制核查](mechanism-review.md)选取能够区分不同实现的输入或工况，检查关键特征是否实际参与所述效果。
 
 For an ordered rule, record its inputs, the conditions in evaluation order, whether a match terminates processing, tie or failure behavior and the output. Step through a normal case and a conflicting, boundary or failure case that could change the result. For a mechanical or material invention, use a relevant physical or process limit. Compare the result against the embodiment, claim outline, figures and stated effect. If interpretations produce different outputs, record each and keep the affected design open pending confirmation. In a read-only audit, cite the conflicting passages and show the expected result under the stated rule.
 

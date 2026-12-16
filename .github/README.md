@@ -14,7 +14,7 @@
 python .github/package_skill.py cn-invention-patent-writer.zip
 ```
 
-ZIP 根目录是 `SKILL.md`、`references/` 和 `scripts/`。安装及使用说明留在 GitHub 仓库页面。包内的 `references/LICENSE` 保留原 MIT 许可声明。
+ZIP 根目录包括 `SKILL.md`、`agents/`、`references/` 和 `scripts/`。安装及使用说明留在 GitHub 仓库页面。包内的 `references/LICENSE` 保留原 MIT 许可声明。
 
 | 宿主 | 安装方式 |
 |---|---|
@@ -45,6 +45,16 @@ ZIP 根目录是 `SKILL.md`、`references/` 和 `scripts/`。安装及使用说�
 | 成套交付或 Word 排版 | 已稳定的方案、模板、图件和已确认的申请信息 | 约定文件、检查结果和仍需确认的项目 |
 
 检索公开文献需要可用的检索工具。只有摘要时，相关技术特征标为不确定。DOCX 版式验收需要可用的渲染工具，输出记录会列出实际完成的检查。
+
+## 先查本地，再补充检索
+
+每个独立专利方向用一个资料库。同一发明的草案、修订稿和授权文本沿用同一方向键，公开文本号及版本分别记录。接手时先核对本地原文、历史检索式和证据位置。需要补证、查询最新公开或核实法律状态时，再对相应范围联网核查。获得的新线索、原件和检索限制随任务归档。只读或仅审查时不写入。
+
+检索由使用技能的助手执行。未接入该流程的浏览器搜索不会被后台采集。资料库目录可通过 `PATENT_LIBRARY_ROOT` 或 `--root` 指定，存放在技能仓库外。详见[方向资料库](../references/local-library.md)和[使用示例](USER_GUIDE.md#按方向接续检索)。
+
+## 接续修订
+
+[普通项目](../references/revision-workflow.md)按发明保存已确认的决定，对照基准稿检查权利要求、技术机制、效果依据和专业表达。需要独立验收且宿主支持时，可为单件发明启用[独立监督](../references/project-supervision.md)。安装技能不会自动启用监督。
 
 ## 主要能力
 
@@ -202,31 +212,14 @@ ZIP 根目录是 `SKILL.md`、`references/` 和 `scripts/`。安装及使用说�
 
 ## 导入包目录
 
-```text
-cn-invention-patent-writer/
-├── SKILL.md
-├── scripts/
-│   ├── check_form.py
-│   ├── check_discovery.py
-│   ├── build_candidate_dashboard.py
-│   ├── candidate-dashboard.html
-│   └── patent_validation.py
-└── references/
-    ├── LICENSE
-    ├── project-intake.md
-    ├── idea-discovery.md
-    ├── opportunity-record.md
-    ├── candidate-validation.md
-    ├── candidate-dashboard.md
-    ├── invention-selection.md
-    ├── deliverable-matrix.md
-    ├── drafting.md
-    ├── terminology.md
-    ├── formal-checklist.md
-    ├── legal-baseline.md
-    ├── prior-art.md
-    └── docx-delivery.md
-```
+| 位置 | 内容 |
+|---|---|
+| `SKILL.md` | 技能入口与任务范围 |
+| `agents/openai.yaml` | 显示名称、说明及示例请求 |
+| `references/` | 查新、撰写、审查、监督等指南及许可声明 |
+| `scripts/` | 资料库、候选验证、看板、形式检查、修订及监督程序 |
+
+在仓库根目录用 `python -I -B -X utf8 -m unittest discover -s tests -v` 运行回归测试。测试使用临时目录和虚构材料，测试文件不进入安装包。
 
 用 `python -B -X utf8 scripts/check_discovery.py <record.json>` 检查机会档案的流程、证据字段和准入一致性。用 `python -B -X utf8 scripts/patent_validation.py <assessment.json>` 校验候选。缺少独立回执时会显示「独立评审未执行」。可另开宿主评审会话，也可配置 `PATENT_REVIEW_COMMAND` 并通过 `--model` 调用经授权的外部评审。协议见[候选验证](../references/candidate-validation.md#independent-adversarial-review)。
 

@@ -1,6 +1,8 @@
 # Formal compliance checklist
 
-Use this reference whenever the deliverable is a Chinese invention-patent application text or a package intended for filing. Run it as a mechanical checklist, not as prose advice. Each item states its source; items marked `[机]` can be checked by text inspection, items marked `[人]` require reading the document.
+形式检查只处理可从文件结构与正文识别的项目。另按[修订和专项审查](revision-workflow.md)复查发明人决定、版本差异、证据和保护路径。形式程序退出码为零不代表各专项已完成。
+
+Use this reference whenever the deliverable is a Chinese invention-patent application text or a package intended for filing. Run it as a mechanical checklist, not as prose advice. Each item states its source; items marked `[机]` can use mechanical assistance only within the reported scope, items marked `[人]` require reading the document.
 
 Provision numbers follow [legal-baseline.md](legal-baseline.md) (2023 修订版细则, in force 2024-01-20). Do not carry a number into a filed document without re-verifying it.
 
@@ -26,9 +28,9 @@ Provision numbers follow [legal-baseline.md](legal-baseline.md) (2023 修订版�
 | S5 | 有附图时，附图说明对各幅附图逐幅作简略说明，编号与附图一致 | 图 1..N 一一对应，无缺号、无多余 | `[机]` |
 | S6 | 具体实施方式写到本领域技术人员能够实现 | 每个权利要求特征都有对应实现细节 | `[人]` |
 | S7 | 不使用"如权利要求……所述的……"一类引用语 | 全文扫描该句式 | `[机]` |
-| S8 | 不使用商业性宣传用语 | 扫描"最佳、领先、革命性、填补空白、性能优异"等 | `[机]` |
+| S8 | 不使用商业性宣传用语 | 扫描并按语境区分宣传与技术表述，例如“最优解”“相位领先” | `[机]` + `[人]` |
 | S9 | 含核苷酸或氨基酸序列时，说明书包含符合规定的序列表 | 存在序列即检查独立成节 | `[机]` |
-| S10 | 术语全文一致（同一部件、同一量、同一动作只有一种叫法） | 建立术语表后比对 | `[机]` |
+| S10 | 术语全文一致（同一部件、同一量、同一动作只有一种叫法） | 检索禁用词后按对象核对各处用法 | `[机]` + `[人]` |
 
 ## Drawings (附图) — 细则第 21 条
 
@@ -47,7 +49,7 @@ Provision numbers follow [legal-baseline.md](legal-baseline.md) (2023 修订版�
 | # | Check | How to judge | |
 |---|---|---|---|
 | C1 | 用阿拉伯数字顺序编号，从 1 开始连续 | 编号序列完整无缺 | `[机]` |
-| C2 | 科技术语与说明书完全一致 | 与 S10 的术语表比对 | `[机]` |
+| C2 | 科技术语与说明书完全一致 | 检索禁用词后对照说明书及术语表核实含义和指代 | `[机]` + `[人]` |
 | C3 | 无插图 | 无嵌入图片对象 | `[机]` |
 | C4 | 除绝对必要外不使用"如说明书……部分所述""如图……所示" | 扫描句式；出现则须说明必要性 | `[机]` |
 | C5 | 引用附图中标记时置于括号内 | 形如"所述传感器（1）" | `[机]` |
@@ -72,7 +74,7 @@ C8 note: one independent claim per invention is the default rule; a method claim
 | A2 | 清楚反映所要解决的技术问题、技术方案要点、主要用途，且以技术方案为主 | 三要素齐备，方案占比最大 | `[人]` |
 | A3 | 文字部分（含标点符号）不超过 300 字 | 字符计数；**注意此项依据在指南 2.4，不在细则** | `[机]` |
 | A4 | 不使用标题 | 摘要段首无独立标题行 | `[机]` |
-| A5 | 不使用商业性宣传用语 | 同 S8 词表 | `[机]` |
+| A5 | 不使用商业性宣传用语 | 同 S8 词表，结合技术含义判断 | `[机]` + `[人]` |
 | A6 | 出现的附图标记加括号 | 同 C5 | `[机]` |
 | A7 | 有附图时在请求书中指定一幅摘要附图并写明图号 | 请求书图号字段非空且为说明书附图之一 | `[机]` |
 | A8 | 摘要附图缩小到 4cm×6cm 仍可分辨细节 | 缩放后目视检查 | `[人]` |
@@ -101,7 +103,7 @@ Reject any sentence that:
 - blurs measured / calculated / exploratory / training / calibration / historical results into one number;
 - attributes an effect to the mechanism when the mechanism does not directly produce it.
 
-Acceptable rewrite: 把无证据的结果改成验收标准、设计参数或拟议目标，并标注证据等级。
+无证据的结果应标明待核或在授权范围内撤回。只有原始材料支持时才可按其实际性质写成验收标准、设计参数或拟议目标。见[技术效果与证据](evidence.md)。
 
 ## How to report this checklist
 
@@ -109,12 +111,14 @@ Report per section: items checked mechanically (with counts), items checked by r
 
 ## Running the checker
 
-`scripts/check_form.py` implements the `[机]` items below in three verdicts — `FAIL` (clear violation), `WARN` (suspicious, rule has a legal exception, human must decide), `SKIP` (not checkable with the available input). It never converts a `SKIP` into a pass.
+`scripts/check_form.py` covers a subset of the `[机]` items. Treat `FAIL` as a failed check, which can include invalid input or a project terminology conflict. Resolve `WARN` by reading the source. List `SKIP` and any unreported checklist items as unchecked until reviewed separately. Apply `PASS` only to the test and scope named. Exit code 0 indicates zero failures and can include warnings and skipped checks.
 
 ```bash
 python scripts/check_form.py draft.md
-python scripts/check_form.py disclosure.md --kind disclosure
-python scripts/check_form.py claims.docx --kind claims
+python scripts/check_form.py disclosure.md --kind disclosure --term-table terms.tsv
+python scripts/check_form.py claims.docx --kind claims --term-table terms.tsv
+python scripts/check_form.py spec.txt --kind specification --term-table terms.tsv
+python scripts/check_form.py abstract.txt --kind abstract --term-table terms.tsv
 python scripts/check_form.py application.docx --kind application --term-table terms.tsv --request-form request.md
 python scripts/check_form.py --self-test        # 用内置错误样本验证脚本本身
 ```
@@ -123,4 +127,9 @@ Stdlib only. `.docx` is read through `zipfile`, so paragraph text, revision mark
 
 Auto mode uses the document heading and explicit filing sections. Use `--kind claims`, `--kind specification`, or `--kind abstract` for a standalone filing document without a heading. For a single file containing a complete filing text, use `--kind application` and identifiable headings for the three text components. Check separate files individually and use the delivery inventory for the complete package. In a disclosure, embodiment numbering stays outside the claims checks, and pending notes are reported as drafting warnings. An explicit claims section is checked when present. For ambiguous input, review skipped checks and specify the document type where needed.
 
-What the script cannot see, and what therefore stays with the author: whether the disclosure is sufficient, whether each claim feature has support, whether a term is the field's established term (unless a term table is supplied), whether the abstract leads with the technical solution, and every item requiring a rendered page image. Treat a clean `FAIL` count as "no formal defect found by machine", never as "ready to file".
+### T4 禁用词检查
+
+- 传入 UTF-8（可带 BOM）术语表。使用制表符分隔的 TSV 或英文逗号分隔的 CSV。表头必须有唯一的“中文术语”（或“术语”）列和“禁用/易混词”（或“禁用词”）列，其余列可调整顺序。CSV 字段含英文逗号或换行时用双引号包围。仅在禁用词列内用斜杠、顿号、分号、逗号或换行分隔多个词，空白、短横线、破折号和“无”不计。
+- 合稿按权利要求书、说明书、说明书摘要分区检索，另检索标题等其余可提取文字。分件分别运行。交底书按可提取全文检查。检查前确认输入为目标版本的正文，避免将内部术语表、修订记录混入申请稿。行号从对应区段首行算起，按行和词计命中数，最多列出前 20 条。
+- 未提供术语表、没有可查禁用词或目标区段无正文时，相应项为 `SKIP`。指定的表格不可读、列数错位、表头错误或无数据行时为 `FAIL`，修复后重查。字面命中按项目约定列为 `FAIL`，逐一排查长词中的子串和引用语境，勿据此断言法律违规。
+- 检索限于提取文字中同一行内的连续字串。跨行、空格变体、同义词、图片文字及提取不全的公式另行核对。对照 [术语审查](terminology.md) 和申请稿核实 C2、S10、T3、T5。用词成立、权项支持、技术公开、摘要内容和版面可读性均需另行判断。
