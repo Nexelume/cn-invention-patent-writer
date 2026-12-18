@@ -38,11 +38,12 @@ def scope(root, keys):
 def start(data):
     day = data["as_of"]
     result = dict(as_of=day, ready=[], waiting=[], standby=[], skipped=[], reviews=[],
-                  compare=portfolio.plan(data)["compare"], errors=data["errors"])
+                  compare=portfolio.plan(data)["compare"], errors=data["errors"], **portfolio.memory_fields(data))
     for r in data["items"]:
         flow, why = portfolio.dispatch(r,day)
         job = dict(key=r["key"], title=r["title"], base=r["revision"], day=day,
-                   state=r["state"], next=r["next"], alert=r["alert"], age=r["age"])
+                   state=r["state"], next=r["next"], alert=r["alert"], age=r["age"],
+                   **portfolio.memory_fields(r))
         if flow in ("ready","standby") and r["unreviewed"]:
             result["reviews"].append(dict(job, unreviewed=r["unreviewed"]))
         if flow == "ready":
@@ -146,7 +147,7 @@ def submit(root, keys, record, *, blocked=False):
     require(isinstance(record,dict), "每次仅处理一个方向")
     common = {"key","base","detail","next"}
     mandatory = common | ({"blocker","evidence"} if blocked else {"findings","limits","refs"})
-    extra = {"day","needs"} if blocked else {"day","needs","stage","pending_step","standby","seen"}
+    extra = {"day","needs"} if blocked else {"day","needs","stage","pending_step","standby","seen","conclusions"}
     require(mandatory <= set(record) <= mandatory | extra, "字段缺失或超出委托范围")
     key = record["key"]
     r,day = read_job(root,keys,record)
@@ -209,6 +210,8 @@ def submit(root, keys, record, *, blocked=False):
         require(file.read_bytes()==payload, "工作记录回读失败")
 
     change.update(event="advance", evidence=file.as_posix()+" · SHA256 "+lib.sha(payload))
+    if "conclusions" in record:
+        change["conclusions"] = record["conclusions"]
     result = portfolio.apply(root,change,prepare=save_note,
                              expected_stamps={key:r["observed"][key]})
     return dict(result,artifact=str(file), resume="start")
@@ -237,9 +240,39 @@ def self_test():
             assert initial["weekly"] and initial["diagnose"]==keys
             record = dict(key="fixture",base=1,detail="已核原文",findings="核对样本的第一节",
                           limits="仅限样本",next="核对图一",refs=[dict(source="样本",where="第一节")])
-            submit(root,keys,record)
+            entry = dict(id="Q001",base=0,question="两段控制是否都需要传感器",
+                         aliases=["测量设备是必要配置吗"],scope="样机运行阶段",
+                         state="EVIDENCE_LIMITED",answer="只能确认第一段用到传感器",
+                         evidence="样机第4图",revisit="取得第二段控制框图")
+            for fields in (dict(conclusions=[entry,{}]),
+                           dict(conclusions=[entry],needs=entry["aliases"][0]+"？")):
+                try:
+                    submit(root,keys,dict(record,**fields))
+                except ValueError as exc:
+                    if "needs" in fields:
+                        assert entry["id"] in str(exc)
+                else:
+                    raise AssertionError("结论批次无效或追问刚解决的问题时需回滚进度")
+            old, = scope(root,keys)["items"]
+            assert old["revision"] == 1 and "conclusions" not in old and not (d/"工作记录").exists()
+            receipt = submit(root,keys,dict(record,conclusions=[entry]))
+            assert receipt["conclusions"]["fixture"][0]["id"] == entry["id"]
             job, = start(scope(root,keys))["ready"]
             assert job["base"] == 2 and job["next"] == "核对图一"
+            assert job["conclusions"][0]["state"] == entry["state"] and not job["decision"]
+            view = portfolio.status(root)
+            assert portfolio.plan(view)["ready"][0]["conclusions"] == job["conclusions"]
+            assert portfolio.brief(view)["work"][0]["conclusions"] == job["conclusions"]
+            hit = lib.find(d,entry["aliases"][0])
+            assert not hit["matches"] and hit["conclusions"]["matches"][0]["id"] == entry["id"]
+            try:
+                portfolio.apply(root,dict(key="fixture",base=2,event="plan",detail="重排任务",evidence="核对问题",
+                                          next="确定测点",needs=entry["question"]))
+            except ValueError as exc:
+                assert entry["id"] in str(exc)
+            else:
+                raise AssertionError("不得把已有答案的原问题再次列为待决")
+            assert portfolio.status(root) == view
             assert not check(scope(root,keys))["clear"]
             submit(root,keys,dict(record,base=2,detail="核过图一",findings="图一与第一节核对",
                                   next="新版本到达后逐项复核",standby="本版核对完成"))
@@ -264,6 +297,13 @@ def self_test():
                 raise AssertionError("不可重复登记同一分析")
         with at("2026-01-16"):
             assert not brief(scope(root,keys))["items"][0]["week"]
+            other = lib.folder(root,"other")
+            lib.save(other,[],"另案")
+            portfolio.apply(root,dict(key="other",group="test",base=0,event="track",detail="登记",
+                                      goal="目标",core="机制",stage="核查",next="核对",evidence="测试"))
+            assert "conclusions" not in lib.find(other,entry["question"])
+            assert "conclusions" not in start(scope(root,["other"]))["ready"][0]
+            assert start(scope(root,keys))["ready"][0]["conclusions"] == job["conclusions"]
     print("同日接续、停滞、跨周、资料变化与防重复核验通过")
 
 

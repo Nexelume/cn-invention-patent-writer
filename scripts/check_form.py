@@ -25,11 +25,17 @@ from __future__ import annotations
 
 import argparse
 import csv
-import html
+from pathlib import Path
 import os
 import re
 import sys
 import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    from patent_docx import read_word
+finally:
+    sys.path.pop(0)
 
 # ---------------------------------------------------------------- rule tables
 
@@ -58,7 +64,7 @@ DOCUMENT_KINDS = {
 SECTION_HEADINGS = {
     "abstract": ("说明书摘要", "摘要"), "claims": ("权利要求书", "权利要求"), "spec": ("说明书",),
 }
-CLAIM_NUMBER = re.compile(r"(?m)^[ \t]*(\d+)[ \t]*[.、．)）][ \t]*")
+CLAIM_NUMBER = re.compile(r"(?m)^[ \t]*(\d+)[ \t]*[.、．)）](?!\d)[ \t]*")
 
 
 # ---------------------------------------------------------------- readers
@@ -66,24 +72,9 @@ CLAIM_NUMBER = re.compile(r"(?m)^[ \t]*(\d+)[ \t]*[.、．)）][ \t]*")
 def read_text(path: str) -> tuple[str, dict]:
     """Return (plain text, metadata). Supports .docx and plain text."""
     meta: dict = {"kind": "text", "revision": False, "images": 0, "media": []}
-    low = path.lower()
+    low = str(path).lower()
     if low.endswith(".docx"):
-        meta["kind"] = "docx"
-        with zipfile.ZipFile(path) as z:
-            names = z.namelist()
-            try:
-                xml = z.read("word/document.xml").decode("utf-8-sig")
-            except KeyError:
-                sys.exit(f"不是有效的 docx（缺少 word/document.xml）：{path}")
-        meta["revision"] = bool(re.search(r"<w:(ins|del)[\s>]", xml)) or \
-            "commentReference" in xml or "commentRangeStart" in xml
-        meta["images"] = len(re.findall(r"<w:(?:drawing|pict|object)(?=[\s/>])", xml))
-        meta["media"] = [n for n in names if n.startswith("word/media/")]
-        text = xml
-        text = text.replace("</w:p>", "\n").replace("<w:br/>", "\n").replace("<w:tab/>", "\t")
-        text = re.sub(r"<w:instrText[^>]*>.*?</w:instrText>", "", text, flags=re.S)  # field codes
-        text = re.sub(r"<[^>]+>", "", text)
-        text = html.unescape(text)
+        text, meta = read_word(path)
     else:
         with open(path, encoding="utf-8-sig") as f:
             text = f.read()
@@ -136,7 +127,8 @@ def heading_text(line: str) -> str:
     return heading.rstrip(":：").strip()
 
 
-def find_sections(text: str, remaining: list[str] | None = None) -> dict[str, str]:
+def find_sections(text: str, remaining: list[str] | None = None,
+                  spans: dict[str, range] | None = None) -> dict[str, str]:
     """Read only explicit filing-text sections from mixed documents."""
     lines = text.splitlines()
     headings = [re.sub(r"[（(](?:草案|草稿|送审稿|初稿)[)）]$", "", heading_text(line)).strip()
@@ -166,6 +158,8 @@ def find_sections(text: str, remaining: list[str] | None = None) -> dict[str, st
                                   or re.match(rf"^\s*[{CN_NUM}]+[、.．]", lines[end])):
                 break
             end += 1
+        if spans is not None:
+            spans[key] = range(start, end)
         sections[key] = "\n".join(lines[start + 1:end]).strip()
         if remaining is not None:
             covered.update(range(start, end))
@@ -286,7 +280,17 @@ def check_terms(blocks: dict[str, str | None], term_table: str | None, rep: Repo
 def check_all(text: str, meta: dict, term_table: str | None,
               request_form: str | None, rep: Report, kind: str = "auto") -> None:
     remaining: list[str] = []
-    sections = find_sections(text, remaining)
+    spans: dict[str, range] = {}
+    sections = find_sections(text, remaining, spans)
+    if "image_lines" in meta:
+        scope = spans.get("claims")
+        meta["claim_images"] = sum(scope is None or pos in scope for pos in meta["image_lines"])
+    if meta.get("equations") or meta.get("script_runs"):
+        rep.add("SKIP", "Word 公式的数学含义及实际版面",
+                f"正文识别到 {meta['equations']} 个公式对象和 {meta['script_runs']} 个上下标文本片段。"
+                "线性化结果只用于定位，疑点应回查原始公式及可见字形。")
+    if meta.get("formula_limits"):
+        rep.add("WARN", "Word 公式中含需回看原件的结构", "、".join(meta["formula_limits"][:8]))
     inferred = document_kind(text, sections)
     selected = inferred if kind == "auto" else kind
     meta["document_kind"] = selected
@@ -425,6 +429,30 @@ def check_specification(spec_body: str, request_form: str | None, rep: Report) -
             "需要附图图像本身；文本侧无法确认标记是否实际出现在图中")
     rep.add("SKIP", "F5/F6/F7 附图注释、线条、版心框线", "需渲染后目视检查")
 
+# Match whole numbers only. A bare number after a part name is a review
+# candidate, not a verdict. Retain candidates such as “传感器12与支架3连接”.
+_BARE_MARK = re.compile(r"([\u4e00-\u9fff]{2,})[ \t]*([0-9]{1,4})(?!\d|[.．]\d|[)）])")
+_NON_MARK_PREFIX = re.compile(
+    r"(?:权利要求|步骤|工序|图|表|第|编号|序号|等于|大于|小于|至少|至多|"
+    r"不超过|不低于|不少于|高于|低于|超过|小于等于|不高于|为|加|减|乘以|除以|"
+    r"加上|减去|取值|设定为|设为|取|达到|增加到|降低到)$")
+_UNIT = re.compile(
+    r"(?:个|只|组|路|种|级|倍|位(?!于)|次|行(?!进|驶)|列|阶|维|项|对(?!准|应|接|齐)|秒|小时|分钟|毫秒|"
+    r"千克|克|米|厘米|毫米|微米|分贝|千赫兹|赫兹|摄氏度|伏特|欧姆|"
+    r"[%％℃°]|(?:k?Hz|MHz|GHz|dB|mm|cm|m|kg|ms|s|V|mA)(?![a-zA-Z]))")
+
+
+def bare_figure_marks(text):
+    for match in _BARE_MARK.finditer(text):
+        prefix, value = match.groups()
+        tail = text[match.end():].lstrip(" \t")
+        if not int(value) or _NON_MARK_PREFIX.search(prefix) or _UNIT.match(tail):
+            continue
+        if prefix.endswith(("与", "和", "将")) and re.match(r"相(?:加|减|乘|除)|求和", tail):
+            continue
+        yield match[0]
+
+
 def check_claims(block: str, meta: dict, term_table: str | None, rep: Report,
                  *, scan_terms: bool = True) -> None:
     numbers, claims = extract_claims(block)
@@ -439,11 +467,12 @@ def check_claims(block: str, meta: dict, term_table: str | None, rep: Report,
         else:
             rep.add("PASS", f"C1 权利要求编号连续（1–{len(nums)}）")
 
-        if meta["kind"] == "docx" and meta["images"]:
-            rep.add("WARN", "C3 文档含图片，需确认未嵌入权利要求书",
-                    f"整篇检出 {meta['images']} 个图形对象", "细则第22条第三款")
+        if meta["kind"] == "docx" and meta.get("claim_images", meta.get("images", 0)):
+            count = meta.get("claim_images", meta.get("images"))
+            rep.add("WARN", "C3 需核对权利要求书中的图形对象",
+                    f"检出 {count} 个待核图形对象，请检查锚点与实际显示位置", "细则第22条第三款")
         elif meta["kind"] == "docx":
-            rep.add("PASS", "C3 未检出嵌入图形对象")
+            rep.add("PASS", "C3 权利要求区段未检出嵌入图形对象")
         else:
             imgs = [ln.strip()[:40] for ln in lines if re.search(r"!\[[^\]]*\]\(", ln)]
             if imgs:
@@ -460,11 +489,7 @@ def check_claims(block: str, meta: dict, term_table: str | None, rep: Report,
         else:
             rep.add("PASS", "C4 权利要求无受限引用语")
 
-        bare = []
-        for n, b in claims.items():
-            for m in re.finditer(r"[\u4e00-\u9fa5]{2,}(?<![（(])(\d{1,3})(?![)）])", b):
-                if 0 < int(m.group(1)) <= 200 and "权利要求" not in m.group(0):
-                    bare.append((n, m.group(0)))
+        bare = [(n, label) for n, b in claims.items() for label in bare_figure_marks(b)]
         if bare:
             rep.add("WARN", "C5 疑似附图标记未加括号",
                     "\n".join(f"权利要求{n}：{s}" for n, s in bare[:5]), "细则第22条第四款")
@@ -727,6 +752,35 @@ def test_terms() -> None:
             raise AssertionError("无可查词时不应通过")
 
 
+
+def test_word_notation() -> None:
+    """Exercise installed copies without an external template or office suite."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as temp:
+        file = Path(temp) / "example.docx"
+        claim = ('<w:p><w:r><w:t>1.一种装置，其特征在于，至少有1个控制点，'
+                 '取值为1时将实数与1相加。</w:t></w:r></w:p>')
+        image = '<w:p><w:r><w:drawing/></w:r></w:p>'
+        others = ('<w:p><w:r><w:t>说明书</w:t></w:r></w:p>'
+                  '<w:p><w:r><w:t>第l个元件，H</w:t></w:r>'
+                  '<w:r><w:rPr><w:vertAlign w:val="subscript"/></w:rPr><w:t>Z</w:t></w:r>'
+                  '<m:oMath><m:f><m:num><m:r><m:t>x</m:t></m:r></m:num>'
+                  '<m:den><m:r><m:t>y</m:t></m:r></m:den></m:f></m:oMath></w:p>')
+        for body, expected in ((claim + others + image, "PASS"), (claim + image + others, "WARN")):
+            with zipfile.ZipFile(file, "w") as doc:
+                doc.writestr("word/document.xml", '<w:document xmlns:w="urn:w" xmlns:m="urn:m">'
+                             '<w:body><w:p><w:r><w:t>权利要求书</w:t></w:r></w:p>' +
+                             body + '</w:body></w:document>')
+            text, meta = read_text(str(file))
+            report = Report()
+            check_all(text, meta, None, None, report)
+            status = {item.split()[0]: s for s, item, *_ in report.rows}
+            if ("第l个元件，H_Z(x)/(y)" not in text or status.get("C3") != expected
+                    or status.get("C5") != "PASS" or not list(bare_figure_marks("传感器1位于支架2上"))):
+                raise AssertionError("Word 公式、图形位置或部件编号的回归样例未通过")
+
+
 def self_test() -> int:
     rep = Report()
     meta = {"path": "<self-test:bad>", "kind": "text", "chars": len(DEMO_BAD),
@@ -773,10 +827,11 @@ def self_test() -> int:
 
     try:
         test_terms()
+        test_word_notation()
     except (AssertionError, OSError, ValueError, csv.Error) as exc:
-        print(f"[self-test] 术语测试失败：{exc}")
+        print(f"[self-test] 术语或 Word 测试失败：{exc}")
         return 1
-    print("[self-test] 通过：正式申请错误、交底书误报、章节边界、重复权项、术语表解析及分区禁用词")
+    print("[self-test] 通过：正式申请错误、交底书误报、章节边界、重复权项、术语表解析、分区禁用词、Word 公式和图形定位")
     return 0
 
 
@@ -805,7 +860,7 @@ def main(argv: list[str]) -> int:
 
     try:
         text, meta = read_text(args.path)
-    except (UnicodeError, OSError, zipfile.BadZipFile) as exc:
+    except (ValueError, OSError, zipfile.BadZipFile) as exc:
         print(f"无法读取正文，请检查 UTF-8 编码或 DOCX 文件。{exc}", file=sys.stderr)
         return 2
     meta["path"] = args.path

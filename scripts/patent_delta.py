@@ -10,6 +10,12 @@ from difflib import SequenceMatcher
 from itertools import zip_longest
 import re
 from typing import NamedTuple
+import sys
+from pathlib import Path
+
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from patent_operations import compare_operations
 
 
 _HEAD = re.compile(r"^(?:#{1,6}\s*)?(权利要求书|权利要求|说明书摘要|说明书|摘要|技术领域|"
@@ -162,9 +168,10 @@ def _impacts(children, calls, changed):
     return inherited, invoked
 
 
-_OPTIONAL = re.compile(r"可选(?:地)?|优选(?:地)?|还可(?:以)?|可以|能够选择|任选|"
-                       r"可(?=采用|包括|设|选|通过|使用|添加|增加|进行|进一步|为|由|省略)")
-_MUST = re.compile(r"必须|必需|必要|应当|须|仅能|只能|不可缺少|需要|应(?=采用|包括|设|使用|进行|为)")
+_OPTIONAL = re.compile(r"(?<![不仅只])(?:可选(?:地)?|优选(?:地)?|还可(?:以)?|可以|能够选择|任选|"
+                       r"可(?=采用|包括|设|选|通过|使用|添加|增加|进行|进一步|为|由|省略|执行|计算|更新))")
+_MUST = re.compile(r"不可缺少|(?<![不无非])(?:必须|必需|必要|应当|(?<![必需])须|仅能|只能|仅可|只可|需要|"
+                   r"应(?=采用|包括|设|使用|进行|为|执行|计算|更新))")
 _FLOW = re.compile(r"(?:由.{1,32}?(?:到|向|至)|从.{1,32}?(?:到|向|至)|向|传至|送至|发送给|写入|读取|输入|输出|接收|发送|传输|"
                    r"传递|流向|反馈|传给|返回|上传|下载|供给|导入|导出|传入|传出|->|→|←|⇒|↔)")
 _STEP = re.compile(r"先|然后|随后|再|接着|最后|之后|之前|依次|先后|同时|并行|串行|顺序|步骤|[ＳS]\d+")
@@ -196,6 +203,97 @@ _DIRECTION = re.compile(
 )
 
 
+# These are triage cues. A shorter or relocated explanation can still be sufficient.
+_REASON = re.compile(r"由于|因此|因而|从而|之所以|原因在于|为避免|以便|使得|有助于|难以|仍可|无需|取决于|否则|若改用|若去除")
+_LIMIT = re.compile(r"仅在|仅适用|限于|不能据此|不足以|无法单独|不能单独|不能证明|未评价|未验证|不代表|不保证|不一定|代价|但(?:是)?|反而|与此同时|相应增加|权衡")
+
+# These prompts supplement the lexical diff. Never convert a positive match
+# into a legal conclusion, or a negative match into an equivalence finding.
+_IDENTITY = re.compile(r"同一(?:个|组|批|套)?|同组|同批|同套|不同(?:的)?(?:组|批|套|对象)")
+_ONLY = re.compile(r"(?<!不)(?:仅仅|仅|只(?=在|将|对|用|取|允许|能|可|包括|采用|选|由|使用|处理)|限于)")
+# Cardinality is already covered by the numeric/threshold checks. Restrict this
+# signal to a population or subset, not “两部分梯度，一部分经…，另一部分经…”.
+_COVERAGE = re.compile(r"全部|所有|任意|(?<![两二三四五六七八九十\d])部分(?!经|为|通过|来自)")
+_DEFINITION = re.compile(r"([\u4e00-\u9fff]{2,12}?|[a-zA-Z](?:_\w{1,4}?)?)(?:定义为|等于|为|[=＝])"
+                         r"(?=[^。；;]{0,80}(?:减去|之差|之和|乘积|之比|[+×÷−*/-]))")
+_REPEAT = re.compile(r"每(?:一)?(?:次|轮|步)|逐(?:次|轮|步)")
+_RECOMPUTE = re.compile(r"(?:重新|显式|从头|必须|均需|都要|直接)(?:重新|显式)?(?:计算|求取|求解)"
+                        r"|(?:用|将|以)[^，,。；;]{1,42}(?:减去|相减|相加|求和|相乘)[^。；;]{0,45}?(?:得到|计算出)")
+_HEDGE = re.compile(r"不能|无法|不应|未能|不可|不足以|难以|并非|不宜|尚未|未证明|不代表|"
+                    r"并不|否认|[不未](?:会|曾|能|必)?(?:导致|造成|归因于|证明)|是否|未确定|未证实|"
+                    r"可能|推测|假设|或许|未必|不一定|有望|预计")
+_CAUSE = re.compile(r"归因于|导致|造成|原因是|原因在于|由[^，,。；;]{1,24}?(?:决定|引起|所致)|"
+                    r"证明[^，,。；;]{0,22}?(?:提高|提升|降低|改善|减小|增加|减少|增强|有效)")
+_EVALUATION = re.compile(r"对照|比较|相比|评价|验证|测试|实验|试验|实测|仿真|平均|误差|精度|结果")
+_BASIS = re.compile(r"(?:固定|保持|仅改变|仅更换|仅调整|相同的?|同一(?:组)?|不同的?|在)[^，,。；;]{0,26}?"
+                    r"(?:不变|一致|条件下|配置|布置|位置|数据集|模型|方法|样本|工况|预算|能量|功率|负载|阵列|参数)"
+                    r"|(?:独立)?(?:训练|测试|验证|设计|评价|监测|标定|采样|对照)(?:集|组|点|位置|样本|房间)"
+                    r"|(?:逐|按)(?:场景|样本|频点|位置|工况|房间)|(?:总体|加权|算术)平均")
+
+
+def _potential_recomputation(before, after):
+    """Look for the *defined quantity* being evaluated afresh at every step."""
+    if not _REPEAT.search(after) or not _RECOMPUTE.search(after):
+        return False
+    targets = {m[1][-2:] for m in _DEFINITION.finditer(before)}
+
+    def explicit(text, target):
+        for op in _RECOMPUTE.finditer(text):
+            prior = text[max(0, op.start() - 150):op.start()]
+            if not _REPEAT.search(prior) or re.search(r"无需|不必|不要求|不需要|可选|可以|不允许|可$", prior[-18:]):
+                continue
+            if target in re.split(r"[，,。；;]", text[op.end():op.end() + 12])[0]:
+                return True
+        return False
+
+    return any(explicit(after, t) and not explicit(before, t) for t in targets)
+
+
+def _causal(text):
+    # A caution such as “无法据此单独归因于……” is not an attribution.
+    return any(_CAUSE.search(clause) and not _HEDGE.search(clause)
+               for clause in re.split(r"[，,。；;！？]", text))
+
+
+def _semantic_prompts(a, b, claim):
+    """Compare paired units only. A deletion alone cannot establish a transition."""
+    if not a or not b:
+        return
+    yield from compare_operations(a, b)
+    def asserted(expr, value):
+        return any(not re.search(r"未|并非|不代表|不能|难以|不可|无法|尚无|没有|不宜|是否|不等于|不说明",
+                                 value[max(0, m.start()-10):m.start()+1]) for m in re.finditer(expr, value))
+    universal = r"(?:全部|所有|任何|任一|每(?:个|一|种))(?:的)?(?:工况|配置|样本|环境|场景|条件|布置|房间|频点|测试组)"
+    if (re.search("平均|均值|总体", a) and not asserted(universal, a)
+            and asserted(universal, b) and re.search("均|都|一律|皆|始终|全部|无一例外", b)
+            and (_EVALUATION.search(a) or _EFFECT.search(b))):
+        yield "由平均结果推广至全部样本，须核对逐样本证据"
+    verified = r"(?:实测|实验|试验|仿真|测试)(?:数据|结果)?(?:已|充分|直接)?(?:表明|证实|证明|验证)"
+    if (re.search("可解释|可能|理论|推测|预计|预期|有望|推导|假设", a)
+            and not asserted(verified, a) and asserted(verified, b)):
+        yield "由机理解释或预期改为验证结论，核对原始证据与归因条件"
+    if claim:
+        # A call in the middle is not automatically a dependency.
+        start_a, start_b = bool(_DEPEND.match(a)), bool(_DEPEND.match(b))
+        if start_a != start_b:
+            yield ("新增项首引用，独立保护路径待复核" if start_b else
+                   "移除项首引用，原继承限定待复核")
+        elif not start_a and not _REF.search(a) and _REF.search(b):
+            yield "新增正文引用，原有特征是否完整待复核"
+    if _potential_recomputation(a, b):
+        yield "数学定义改为逐次计算，是否排除递推实现待复核"
+    for pattern, label in ((_IDENTITY, "同一对象或分组约束"),
+                           (_ONLY, "仅限条件或作用对象"),
+                           (_COVERAGE, "全部与部分的适用范围")):
+        if (pattern.findall(a) != pattern.findall(b) or
+                (pattern.search(a) and pattern.sub("", a) == pattern.sub("", b) and a != b)):
+            yield label + "变化待复核"
+    if (_EVALUATION.search(a) or _EVALUATION.search(b)) and _BASIS.findall(a) != _BASIS.findall(b):
+        yield "评价条件、对象或统计口径变化待复核"
+    if not _causal(a) and _causal(b) and (_EVALUATION.search(a) or _EFFECT.search(a)):
+        yield "由观察结果转为因果判断，独立对照依据待复核"
+
+
 def _directions(text):
     return [1 if m[1] else -1 for m in _DIRECTION.finditer(text)]
 
@@ -220,6 +318,7 @@ def _tags(x, y, moved):
         return tags + ["编号、空白或排版变化待复核"]
     if _REF.findall(a) != _REF.findall(b):
         tags.append("权利要求引用变化")
+    tags.extend(_semantic_prompts(a, b, claim))
     # Prevent reference numbers from being classified as technical parameters.
     a, b = _REF.sub("", a), _REF.sub("", b)
     if a == b:
@@ -231,9 +330,9 @@ def _tags(x, y, moved):
         tags.append("数值比较方向变化待复核")
     opt = len(_OPTIONAL.findall(a)) - len(_OPTIONAL.findall(b))
     must = len(_MUST.findall(b)) - len(_MUST.findall(a))
-    if a and b and opt > 0 and must > 0:
+    if a and b and opt > 0 and (must > 0 or _OPTIONAL.sub("", a) == b):
         tags.append("可选变必要待复核")
-    elif a and b and opt < 0 and must < 0:
+    elif a and b and opt < 0 and (must < 0 or _OPTIONAL.sub("", b) == a):
         tags.append("必要变可选待复核")
     elif opt or must:
         tags.append("可选性或必要性变化")
@@ -247,9 +346,13 @@ def _tags(x, y, moved):
         tags.append("数据流向或传递方向待复核")
     if _segments(a, _EFFECT) != _segments(b, _EFFECT):
         tags.append("效果或归因变化待复核")
+    if len(_REASON.findall(a)) > len(_REASON.findall(b)):
+        tags.append("技术价值说明缩减待复核")
+    if _segments(a, _LIMIT) and _segments(a, _LIMIT) != _segments(b, _LIMIT):
+        tags.append("技术价值适用边界或代价变化待复核")
     if _segments(a, _FORM) != _segments(b, _FORM):
         tags.append("公式或符号变化待复核")
-    parts_a, parts_b = (re.split("[，,；;。、]", s) for s in (a, b))
+    parts_a, parts_b = ([p for p in re.split("[，,；;。、]", s) if p] for s in (a, b))
     if (_STEP.findall(a) != _STEP.findall(b) or
             (parts_a != parts_b and sorted(parts_a) == sorted(parts_b)) or
             (_STEP.search(a) and _segments(a, _STEP) != _segments(b, _STEP))):
@@ -314,9 +417,15 @@ def self_test():
         rows = compare({"all": a}, {"all": b})
         assert any(expected in tag for row in rows for tag in row["tags"]), rows
 
+    check("限位块抵住滑台，从而减小偏移。", "限位块抵住滑台。", "技术价值说明")
+    check("行程变短，但夹紧力下降。", "行程变短。", "技术价值适用边界")
     assert compare({"all": "不加热"}, {"all": "不加热"}) == []
     assert compare({"all": "甲\r\n乙"}, {"all": "甲\n乙"}) == []
     check("还可设置止动件", "必须设置止动件", "可选变必要")
+    check("1. 一种训练方法。", "1. 根据权利要求2所述的训练方法。", "独立保护路径")
+    check("残差为右端向量与矩阵乘积之差。", "每轮都重新计算残差。", "排除递推")
+    check("在测试集上误差下降。", "在训练集上误差下降。", "评价条件")
+    check("实测误差降低。", "调整参数导致误差降低。", "因果判断")
     check("由甲向乙发送数据", "由乙向甲发送数据", "方向")
     check("若达到阈值，则关闭阀门", "关闭阀门", "条件")
     check("当冷却完成时，停机", "当加热完成时，停机", "条件")

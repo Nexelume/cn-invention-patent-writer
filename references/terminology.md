@@ -4,6 +4,14 @@
 
 Terminology affects whether the description is clear and complete (专利法第二十六条第三款), whether the claims are supported and define their scope clearly and concisely (第二十六条第四款), and whether a later amendment adds matter (第三十三条). Use terms that identify the actual technical object and mechanism.
 
+## 先做一次删名试读
+
+先试写“在什么条件下，对哪些对象执行何种操作，所得结果供谁使用”。删去临时名称后仍能准确复现、指代唯一且不损失区别特征时，直接写动作。若量要跨步骤引用、对接公式或区分不同物理对象，保留规范名称并在首次出现处说明。命名次数只供排查，禁止按字数或出现次数一刀切。
+
+- 区分计算对象、一般运算和特定实现。权重是量，加权求和是操作，权重均取本组有效样本数的倒数才得到算术平均。列举具体实现时保留已公开的其他路径，不用平均代替所有加权方式。
+- 涉及多个同名量，逐项核实来源、与什么相乘、在哪一组上归一化、是否跨步骤共用和影响何种输出。两个量在示例中相等不足以合并。不要为了统一词表在正文再造一个术语。
+- 已确认的旧称只在对应发明和适用版本处理。原文引证、文献标题及历史记录保留原貌。独立项保留共同操作与必要约束，从属项保留具体实现，说明书解释为何选用及边界。技术内容不明时保留原限定。
+
 ## Rule
 
 1. **Name the field first.** In the working notes, identify the field and the classification context if available (IPC/CPC main group, or the closest 分类号 found during prior-art search). The field determines the vocabulary; the vocabulary does not determine the field.

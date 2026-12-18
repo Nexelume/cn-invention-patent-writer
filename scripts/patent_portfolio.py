@@ -29,7 +29,7 @@ EXTRA = {"track": {"group", "title", "goal", "core", "stage", "next", "needs", "
          "unblock": {"next", "needs"}, "decide": {"user_ref", "goal", "core", "next", "stage", "needs"},
          **{k: {"user_ref"} for k in EXPLICIT}}
 EXTRA["merge"].add("target")
-EXTRA["advance"].update(("pending_step", "standby"))
+EXTRA["advance"].update(("pending_step", "standby", "conclusions"))
 EXTRA["plan"].update(("pending_step", "standby"))
 EXTRA["decide"].add("pending_step")
 
@@ -44,6 +44,12 @@ def connect(root, write=False):
                           uri=True, timeout=45)
     con.execute("PRAGMA trusted_schema=OFF")
     return con
+
+
+def ensure_tables(con):
+    con.execute("CREATE TABLE IF NOT EXISTS events(key TEXT,rev INTEGER,payload TEXT,"
+                "digest TEXT, PRIMARY KEY(key,rev))")
+    con.execute("CREATE TABLE IF NOT EXISTS notices(token TEXT PRIMARY KEY,key TEXT,day TEXT)")
 
 
 def catalogue(root):
@@ -126,10 +132,26 @@ def report(records, books, day):
 
 def status(root, books=None):
     records = {}
-    if lib.safe_child(root, DB).is_file():
+    has_db = lib.safe_child(root, DB).is_file()
+    if has_db:
         with closing(connect(root)) as con:
             records = snapshots(con)
-    return report(records, catalogue(root) if books is None else books, today())
+    data = report(records, catalogue(root) if books is None else books, today())
+    # 技术结论只附在读出的视图上，不写入发明人决定、进度快照或资料批次。
+    if has_db:
+        import patent_conclusions as conclusions
+        try:
+            by_key = conclusions.summaries(root)
+            for row in data["items"] + data["untracked"]:
+                if by_key.get(row["key"]):
+                    row["conclusions"] = by_key[row["key"]]
+        except (OSError, ValueError, sqlite3.Error, KeyError, TypeError, AttributeError) as exc:
+            data["conclusions_error"] = f"未能恢复技术结论，不能据此判为新问题。{exc}"
+    return data
+
+
+def memory_fields(row):
+    return {k:row[k] for k in ("conclusions","conclusions_error") if k in row}
 
 
 def brief(data):
@@ -141,9 +163,10 @@ def brief(data):
                 overdue=[r["key"] for r in active if r["alert"] == "overdue"],
                 work=[{k:r[k] for k in ("key", "group", "title", "state", "stage", "revision",
                                         "last_progress", "age", "alert", "changes", "blocker",
-                                        "next", "needs", "pending_step", "standby", "wake")} for r in active],
+                                        "next", "needs", "pending_step", "standby", "wake")}
+                      | memory_fields(r) for r in active],
                 inactive=[dict(key=r["key"], state=r["state"]) for r in items if r["state"] not in OPEN],
-                untracked=[r["key"] for r in data["untracked"]], errors=data["errors"])
+                untracked=[r["key"] for r in data["untracked"]], errors=data["errors"], **memory_fields(data))
 
 
 def action_key(value):
@@ -172,7 +195,7 @@ def plan(data, group=None):
     live = [r for r in data["items"] if r["state"] in OPEN and (not group or r["group"] == group)]
     def task(r):
         flow, why = dispatch(r, data["as_of"])
-        return dict(key=r["key"], base=r["revision"], flow=flow, reason=why, **{k:r[k] for k in
+        return dict(key=r["key"], base=r["revision"], flow=flow, reason=why, **memory_fields(r), **{k:r[k] for k in
                     ("group","title","goal","core","stage","done","evidence","decision","next","needs",
                      "blocker","alert","changes","observed","related","pending_step","standby","wake")})
     jobs, waiting = [], []
@@ -181,7 +204,7 @@ def plan(data, group=None):
         (jobs if job["flow"] == "ready" else waiting).append(job)
     pairs = [[a["key"], b["key"]] for i,a in enumerate(live) for b in live[i+1:] if a["group"] == b["group"]]
     return dict(as_of=data["as_of"], ready=jobs, waiting=waiting, compare=pairs,
-                priority=jobs[0]["key"] if jobs else "", errors=data["errors"])
+                priority=jobs[0]["key"] if jobs else "", errors=data["errors"], **memory_fields(data))
 
 
 def validate(raw):
@@ -191,7 +214,9 @@ def validate(raw):
     require(COMMON <= set(raw) <= COMMON | EXTRA[op], "缺字段或存在不允许的字段 " + op)
     require(type(raw["base"]) is int and raw["base"] >= 0, "须提供整数版本 base")
     data = dict(raw)
-    for k in data.keys() - {"base", "seen"}:
+    if "conclusions" in data:
+        require(isinstance(data["conclusions"], list) and data["conclusions"], "技术结论须为非空数组")
+    for k in data.keys() - {"base", "seen", "conclusions"}:
         v = data[k]
         require(isinstance(v, str) and len(v) <= 3000 and "\x00" not in v, "字段无效 " + k)
         data[k] = v.strip()
@@ -312,9 +337,7 @@ def apply(root, batch, *, prepare=None, expected_stamps=None):
     require(len({d["key"] for d in updates}) == len(updates), "同一批每个方向只能更新一次")
     day = today()
     with closing(connect(root, True)) as con, con:
-        con.execute("CREATE TABLE IF NOT EXISTS events(key TEXT,rev INTEGER,payload TEXT,"
-                    "digest TEXT, PRIMARY KEY(key,rev))")
-        con.execute("CREATE TABLE IF NOT EXISTS notices(token TEXT PRIMARY KEY,key TEXT,day TEXT)")
+        ensure_tables(con)
         con.execute("BEGIN IMMEDIATE")
         records = snapshots(con)
         books = catalogue(root)
@@ -324,6 +347,7 @@ def apply(root, batch, *, prepare=None, expected_stamps=None):
         groups = {k:r["group"] for k,r in records.items()}
         groups.update({d["key"]:d["group"] for d in updates if d["event"] == "track"})
         changed = {}
+        saved = {}
         for d in updates:
             k = d["key"]
             require(k in groups, "未跟踪的方向 " + k)
@@ -331,6 +355,17 @@ def apply(root, batch, *, prepare=None, expected_stamps=None):
             payload = packed(dict(parent=records.get(k,{}).get("_digest",""), item=item, note=note))
             con.execute("INSERT INTO events VALUES(?,?,?,?)",
                         (k, item["revision"], payload, sha(payload.encode())))
+            if "conclusions" in d:
+                import patent_conclusions as conclusions
+                saved[k] = conclusions.append_batch(con, k, d["conclusions"])
+            # 在本批次写入后检查新增提问。已有待决事项照旧，不自动撤回或覆盖。
+            if d.get("needs") and d["needs"] != records.get(k, {}).get("needs"):
+                import patent_conclusions as conclusions
+                rows = conclusions.current(conclusions.histories(con,k).get(k,{}))
+                for hit in conclusions.match(rows,d["needs"]):
+                    if hit["match"] == "exact" and hit["state"] in conclusions.SETTLED:
+                        raise ValueError(f"{k}/{hit['id']} 已有结论，不能再次列为待决问题。"
+                                         "请沿用原结论，有新依据时按条件重开。")
             records[k] = item
             changed[k] = item["revision"]
         for d in updates:
@@ -340,6 +375,8 @@ def apply(root, batch, *, prepare=None, expected_stamps=None):
             prepare(day)  # 版本核对完成后，在同一写锁内保存证据，失败则回滚进度。
         con.commit()
     result = dict(committed=changed)
+    if saved:
+        result["conclusions"] = saved
     try:
         result["board"] = refresh(root)
     except (ValueError, OSError, sqlite3.Error) as exc:
@@ -441,7 +478,7 @@ def main():
     if a.cmd == "history":
         for item in data["items"]:
             if item["key"] == a.key:
-                return item
+                return dict(item, **memory_fields(data))
         raise ValueError("方向未登记 " + a.key)
     if a.cmd == "plan":
         return plan(data, a.group)

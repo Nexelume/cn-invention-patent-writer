@@ -169,6 +169,22 @@ class SupervisorTests(unittest.TestCase):
         self.assertFalse(self.ledger.exists())
         self.assertFalse(self.receipts())
 
+    def test_registered_argv_offline(self):
+        config = load(self.work / ".codex" / "hooks.json")
+        self.assertEqual(config, hook_config(self.control))
+        for event in ("SessionStart","UserPromptSubmit","Stop"):
+            cmd = config["hooks"][event][0]["hooks"][0]["command"]
+            self.assertIn("patent_supervisor.py",cmd)
+            self.assertIn("--event",cmd)
+            self.assertIn(event,cmd)
+        self.start()
+        self.submit(DECISION)
+        self.assertIn("油槽", load(self.ledger)["events"][0]["decision"])
+        self.draft.write_text(REVISION, encoding="utf8")
+        self.assertEqual(self.stop().get("decision"), "block")
+        self.assertFalse(self.receipts())
+
+    @unittest.skipIf(os.environ.get("PATENT_TEST_OFFLINE")=="1", "隔离测试禁用外部终端，另测命令注册及实际 Python 入口")
     def test_registered_commands(self):
         self.session = "shell"
         self.configured_shell = True
@@ -229,6 +245,9 @@ class SupervisorTests(unittest.TestCase):
         self.assertCountEqual([i["id"] for i in scan["items"]], [r[0] for r in REVIEW])
         rows = [dict(id=k, verdict="na" if k in ("formula", "visuals") else "pass",
                      evidence=evidence, finding=finding) for k, evidence, finding in REVIEW]
+        rows[0]["reading"] = dict(mode="self", problem="折叠时纸片容易偏移",
+            choice="挡块限位，只有挡块不能主动压紧", effect="实施例一中压板把纸片压紧在挡块上",
+            match="同一上下文自查，动作主体一致，未引入额外效果。")
         data = dict(fingerprint=scan["fingerprint"], answers=rows)
         self.answers.write_text(json.dumps(data, ensure_ascii=False), encoding="utf8")
         return data
@@ -243,6 +262,10 @@ class SupervisorTests(unittest.TestCase):
         receipts = self.receipts()
         self.assertEqual(len(receipts), 1, result)
         receipt = load(receipts[0])
+        archived = load(receipts[0].parent / "answers.json")
+        self.assertEqual(archived["answers"][0]["reading"], data["answers"][0]["reading"])
+        template = load(self.work / "answers.template.json")
+        self.assertEqual(set(template["answers"][0]["reading"]), set(data["answers"][0]["reading"]))
         self.assertEqual(receipt["fingerprint"], data["fingerprint"])
         self.assertEqual(receipt["status"], "reviewed")
         reviewed = self.draft.read_bytes()

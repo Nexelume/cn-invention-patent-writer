@@ -391,9 +391,19 @@ def find(d, query, limit=8, current=False, history=False):
         log.sort(key=lambda x:-x[0])
         usable = any(r["files"] or (not r["missing_or_changed"] and r["read"]!="UNAVAILABLE") for _,r in ranked)
         action = "RECHECK_ONLINE" if current else ("READ_LOCAL" if usable else "GAP")
-        return dict(direction=d.name, title=title, next=action, matches=len(ranked),
-                    sources=[r for _,r in ranked[:limit]], query_history=[r for _,r in log[:limit]],
-                    note="先读可用附件及位置。检索命中不表示证据充分。历史空结果、失败和附件缺失都不能排除现有技术。")
+        result = dict(direction=d.name, title=title, next=action, matches=len(ranked),
+                      sources=[r for _,r in ranked[:limit]], query_history=[r for _,r in log[:limit]],
+                      note="先读可用附件及位置。检索命中不表示证据充分。历史空结果、失败和附件缺失都不能排除现有技术。")
+    # 先关闭资料库读事务。技术结论与文献命中分列，不能把旧结论计为外部证据。
+    import patent_conclusions as conclusions
+    try:
+        history_match = conclusions.lookup(d.parent, d.name, query)
+        if history_match["matches"]:
+            result["conclusions"] = history_match
+            result["note"] += "先核对同方向结论的适用范围。顶层 matches 和 next 仅针对资料检索，文献缺口本身不要求重开旧问题。"
+    except (OSError, ValueError, sqlite3.Error, KeyError, TypeError, AttributeError) as exc:
+        result["conclusions_error"] = f"未能恢复技术结论，不能据此判为新问题。{exc}"
+    return result
 
 
 def fetch(d, url, title="", category="", refresh=False):
@@ -526,7 +536,15 @@ def main():
         result = dict(root=str(root), directions=[{k:v for k,v in b.items() if k != "stamp"}
                                                    for b in books.values()])
         try:
-            result["portfolio"] = brief(status(root, books))
+            data = status(root, books)
+            result["portfolio"] = brief(data)
+            # 活动方向的摘要已在 portfolio.work 返回。其余方向按原有方向键恢复。
+            live = {r["key"] for r in result["portfolio"]["work"]}
+            others = {r["key"]:r["conclusions"] for r in data["items"] + data["untracked"]
+                      if r["key"] not in live and r.get("conclusions")}
+            for d in result["directions"]:
+                if d["key"] in others:
+                    d["conclusions"] = others[d["key"]]
         except (OSError, ValueError, sqlite3.Error, KeyError, TypeError, AttributeError) as exc:
             result["portfolio_error"] = f"无法恢复进度，不能将方向视为已完成。{exc}"
         return result

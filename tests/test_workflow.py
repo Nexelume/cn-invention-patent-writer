@@ -183,6 +183,9 @@ class WorkflowTests(unittest.TestCase):
         ]
         answers = [dict(id=k, verdict="na" if k in ("formula", "visuals") else "pass",
                         evidence=e, finding=f) for k, e, f in rows]
+        answers[0]["reading"] = dict(mode="self", problem="纸张偏移时难以进入纸盒",
+            choice="导轨限定推板方向，单独使用导轨没有推力", effect="实施例一中推板沿导轨将纸张推入纸盒",
+            match="同一上下文自查，推纸路径一致，未说明提速效果。")
         self.assertCountEqual([r[0] for r in rows], [item["id"] for item in report["items"]])
         self.verify(report, answers)
         for key, bad in [("漏审", answers[1:]), ("重复", answers + answers[:1]),

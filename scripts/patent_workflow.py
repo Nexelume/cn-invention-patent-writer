@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import re
+import sqlite3
 import sys
 import zipfile
 from pathlib import Path
@@ -12,6 +13,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import check_form
+import patent_baseline as baseline
 import patent_checks as checks
 import patent_delta as delta
 import patent_gate as gate
@@ -20,7 +22,7 @@ import patent_ledger as ledger
 SCOPES = ("claims", "specification", "abstract", "all")
 MODES = {"review": "现稿审查", "initial": "首次起草", "revision": "修订",
          "wording": "仅改表达", "formula": "精简公式"}
-LIMIT = "仅核验输入材料、回归规则及审查记录的完整性。未验证审查意见真实性、法律结论或未提供的文件。"
+LIMIT = "仅核验输入材料、回归规则及审查记录的完整性。阅读方式由复核人注明，程序不能核实上下文隔离、审查意见真实性、法律结论或未提供的文件。"
 
 
 def unique(pairs):
@@ -148,6 +150,21 @@ def added_commitment(change):
     return None
 
 
+def baseline_view(args):
+    """Collect only version evidence inside the explicitly named invention."""
+    registered = getattr(args, "registered", None)
+    requested = getattr(args, "requested", None)
+    try:
+        root = getattr(args, "baseline_root", args.project)
+        state = baseline.check_baseline(root, registered=registered, requested=requested)
+    except (OSError, ValueError) as exc:
+        return {"status": "unresolved", "warnings": [str(exc)], "source": None}
+    if not (registered or requested or state["candidates"]):
+        return None
+    # Do not bind unrelated temp files, back-ups or other pending releases.
+    return {k: val for k, val in state.items() if k not in ("ignored", "candidates")}
+
+
 def scan(args):
     if args.mode in {"revision", "wording", "formula"} and not args.base:
         raise ValueError("修订必须提供 --base。没有原稿只能按 review 查现稿")
@@ -164,7 +181,28 @@ def scan(args):
         project = {"active": [], "head": None, "project_id": None}
         blockers.append("未找到本发明决策记录。可做只读检查，无法证明历史决定已经核对")
     initial = bindings(args)
+    version_info = baseline_view(args)
     draft, warnings = checks.read_documents(args.draft)
+    if getattr(args, "direction", None):
+        import patent_delivery
+        rules_for_terms = patent_delivery.policies(args.direction)
+        for scope, text in draft.items():
+            for term in patent_delivery.expressions(text, rules_for_terms):
+                guidance = sorted({r["version"]+" "+r["preferred"] for r in rules_for_terms
+                                   if term in r["retired"]})
+                warnings.append(f"{scope} 出现历史用语「{term}」。核对本轮适用版本及是否为原文引用，勿机械替换。"
+                                + " / ".join(guidance))
+    if version_info:
+        if version_info["status"] == "unresolved":
+            warnings.append("未唯一定位版本，不能声称已按该版本核对。请核实传入材料的来源。")
+        warnings.extend("版本核对：" + msg for msg in version_info["warnings"])
+        resolved = version_info.get("source")
+        if resolved and args.base and args.base.is_file():
+            if args.base.suffix.lower() == ".md" and sha(args.base) != version_info.get("source_sha256"):
+                warnings.append("传入的基准与候选源稿不同。请注明使用历史稿或另一条修订线的依据。")
+        if version_info["status"] == "unresolved" and (
+                getattr(args, "requested", None) or getattr(args, "registered", None)):
+            blockers.append("指定的基准无法唯一核实。可继续审查指定的文件，不能签发该版本的核对结果。")
     changes = []
     if args.base:
         before, old_warnings = checks.read_documents(args.base)
@@ -199,13 +237,15 @@ def scan(args):
     if initial != bindings(args) or (project["head"] is not None and
                                      ledger.load(args.project)["head"] != project["head"]):
         raise ValueError("扫描期间输入或项目决定发生变化，请重新运行")
-    items = gate.checklist(draft, project["active"], changes)
+    items = gate.checklist(draft, project["active"], changes, mode=args.mode)
     blockers.extend(x["blocker"] for x in items if x.get("blocker"))
     mandate = {"mode": args.mode, "instruction": args.mandate,
                "allow_section": sorted(set(args.allow_section))}
     items.append({"id": "scope-check", "allow_na": False, "prompt":
                   f"核对本次{MODES[args.mode]}的授权与实际覆盖范围。注明基准、有效来源和未核内容，"
                   "逐项排查未经允许的实质改动。指示：" + (args.mandate or "见本轮委托")})
+    if re.search(r"(?:不(?:用|必|再|要)?|禁止|无需|不予)(?:新增|增加|补充|补做|补|开展|做|重做|重复)?(?:任何|额外|新|新的)?(?:实验|试验)", args.mandate or ""):
+        items[-1]["prompt"] += " 本轮仅用已有材料，不启动补验。区分实施缺口、可直接补写的说明和可选的后续验证。"
     if not project["active"]:
         items.append({"id": "history-check", "allow_na": False,
                       "prompt": "未记录有效决定。说明查过的发明人指示和项目记录，若已有决定应先补录再验收。"})
@@ -221,9 +261,13 @@ def scan(args):
     ids = [x["id"] for x in items]
     if len(ids) != len(set(ids)):
         raise ValueError("专项审查编号冲突，不能验收")
+    if version_info != baseline_view(args):
+        raise ValueError("扫描期间候选基准版本或工作稿发生变化，请重新运行")
     payload = dict(project=project, mandate=mandate, materials=initial,
                    version=program_version(), changes=changes, regressions=rules,
                    warnings=warnings, form=form, items=items, blockers=blockers)
+    if version_info:
+        payload["baseline"] = version_info
     return {**payload, "fingerprint": digest(payload), "status": "blocked" if blockers else "pending",
             "limits": LIMIT}
 
@@ -242,6 +286,54 @@ def verify(report, submitted):
             "item_count": len(report["items"]), "blockers": list(dict.fromkeys(errors)), "limits": LIMIT}
 
 
+def check_capture_scope(args):
+    """普通答卷导入不能替代独立监督，也不能把只读审查变成写入。"""
+    if not args.direction or args.mode == "review":
+        raise ValueError("--remember 只用于获准维护记录的普通起草或修订，且须指定 --direction")
+    paths = [args.project, args.draft, args.base]
+    if args.answers != "-":
+        paths.append(Path(args.answers))
+    for folder in {d for path in paths if path for d in (path.resolve(), *path.resolve().parents)}:
+        if not folder.is_dir():
+            continue
+        hooks = folder / ".codex" / "hooks.json"
+        if ((folder / ".patent-review" / "supervision.json").exists() or
+                (hooks.is_file() and b"patent_supervisor.py" in hooks.read_bytes().lower())):
+            raise ValueError("受监督项目请按独立监督流程处理，不能从普通答卷写入")
+
+
+def capture_rows(submitted):
+    """只提取明确标注的新技术结论。答复和依据来自通过核对的原项。"""
+    required = {"base", "question", "scope", "state", "aliases", "revisit"}
+    rows = []
+    for answer in submitted["answers"]:
+        if "conclusion" not in answer:
+            continue
+        meta = answer["conclusion"]
+        if (answer["verdict"] != "pass" or not isinstance(meta, dict)
+                or not required <= set(meta) <= required | {"id"}
+                or type(meta["base"]) is not int or meta["base"] != 0
+                or meta["state"] not in ("RESOLVED", "REJECTED", "EVIDENCE_LIMITED")):
+            raise ValueError(f"{answer['id']} 限通过项的首版技术结论，旧项变更须单独核对")
+        proof = f"答卷 {answer['id']}（{submitted['fingerprint'][:12]}） · {answer['evidence']}"
+        rows.append(dict(meta, answer=answer["finding"], evidence=proof))
+    return rows
+
+
+def attach_conclusions(args, result, submitted=None):
+    """历史资料只附在命令输出，不参与指纹计算或替代有效决定。"""
+    if getattr(args, "direction", None) is None:
+        return
+    import patent_conclusions as memory
+    import patent_library
+    root = patent_library.ROOT.resolve()
+    if getattr(args, "remember", False) and result["status"] == "reviewed":
+        rows = capture_rows(submitted)
+        if rows:
+            result["remembered"] = memory.finish(root, args.direction, {"conclusions": rows})
+    result["conclusions"] = memory.lookup(root, args.direction, query="")
+
+
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
     cmds = p.add_subparsers(dest="action", required=True)
@@ -250,6 +342,10 @@ def parser():
                         ("verify","重新读取材料并核对专项答卷")):
         sub = cmds.add_parser(name, help=label)
         sub.add_argument("--project", type=Path, required=True, help="单件发明的项目目录")
+        if name in ("status", "scan", "verify"):
+            sub.add_argument("--direction", help="按同一发明的资料库方向键只读恢复技术结论")
+            sub.add_argument("--registered", help="在单件发明目录中核对已登记版本号")
+            sub.add_argument("--requested", help="本次明确选择的版本号，允许历史稿")
         if name == "init":
             sub.add_argument("--title", required=True)
         if name == "record":
@@ -267,6 +363,8 @@ def parser():
             sub.add_argument("--out", type=Path, help="新建 JSON 文件，不覆盖已有文件")
             if name == "verify":
                 sub.add_argument("--answers", required=True, help="审查答卷文件或 -")
+                sub.add_argument("--remember", action="store_true",
+                                 help="普通起草或修订通过后，将答卷标注的首版结论保存至 --direction")
     return p
 
 
@@ -333,18 +431,29 @@ def main(argv=None):
         result = project_view(state)
         if args.history:
             result["events"] = state["events"]
+        version_info = baseline_view(args)
+        if version_info:
+            result["baseline"] = version_info
+        attach_conclusions(args, result)
     else:
         out = args.out
+        if getattr(args, "remember", False):
+            check_capture_scope(args)
+            if out and (out.exists() or out.is_symlink() or not out.parent.is_dir()):
+                raise ValueError("请先核对审查输出路径，已有文件不会覆盖")
         if out:
             for folder in [args.project / ".patent-review", args.base, args.draft, *args.evidence]:
                 if folder and (folder.is_dir() or folder.name == ".patent-review") and (
                         out.resolve().is_relative_to(folder.resolve())):
                     raise ValueError("审查输出应放在账本及输入分件目录之外")
         result = scan(args)
+        submitted = None
         if args.action == "verify":
-            result = verify(result, read_json(args.answers))
+            submitted = read_json(args.answers)
+            result = verify(result, submitted)
         else:
-            result["answers"] = [dict(id=x["id"], verdict="", evidence="", finding="") for x in result["items"]]
+            result["answers"] = [gate.answer_template(x) for x in result["items"]]
+        attach_conclusions(args, result, submitted)
         if out:
             with out.open("x", encoding="utf-8") as f:
                 json.dump(result, f, ensure_ascii=False, indent=2)
@@ -361,6 +470,6 @@ if __name__ == "__main__":
             stream.reconfigure(encoding="utf-8")
     try:
         sys.exit(main())
-    except (ValueError, TypeError, OSError, zipfile.BadZipFile) as exc:
+    except (ValueError, TypeError, OSError, sqlite3.Error, zipfile.BadZipFile) as exc:
         print(f"未完成检查：{exc}", file=sys.stderr)
         sys.exit(2)

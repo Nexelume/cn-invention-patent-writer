@@ -1,4 +1,4 @@
 interface:
   display_name: "中国发明专利撰写与技术审查"
-  short_description: "分方向建库、并行推进、按授权连续执行与周报，检索、起草和审查发明专利"
+  short_description: "核对当前稿与历史决定，解释技术取舍，审查权利要求、Word 公式、试验归因与修订前后技术含义"
   default_prompt: "请用 $cn-invention-patent-writer 审查这份发明专利，核对发明人已确认的方案、权利要求覆盖和技术效果的证据，只审查不改稿。"

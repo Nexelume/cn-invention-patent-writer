@@ -1,0 +1,130 @@
+"""Read-only installation comparison and isolated smoke tests for any project."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+NAME = "cn-invention-patent-writer"
+RELEASE = "2026.12.18.3"
+
+
+def files(root):
+    # Compare only contract files. User notes, caches and repository metadata are independent.
+    root = Path(root)
+    paths = [root / "SKILL.md", root / "agents/openai.yaml", root / "LICENSE"]
+    for sub, masks in (("references", ("*.md",)), ("scripts", ("*.py", "*.html"))):
+        for mask in masks:
+            paths.extend((root / sub).glob(mask))
+    return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(paths) if p.is_file() and not p.is_symlink()}
+
+
+def compare_installs(loaded=ROOT, targets=None):
+    loaded = Path(loaded).resolve()
+    if targets is None:
+        home = Path.home()
+        codex = Path(os.environ.get("CODEX_HOME") or home / ".codex")
+        targets = [codex / "skills" / NAME, home / ".agents/skills" / NAME]
+        # From a project root also detect local overrides, without running their code.
+        for directory in (Path.cwd()/".agents"/"skills"/NAME, Path.cwd()/".codex"/"skills"/NAME,
+                          Path.cwd()/"专利"/"专利技能升级"/"source"):
+            if ((directory/"SKILL.md").is_file() and not directory.is_symlink()
+                    and directory.resolve() != loaded and directory not in targets):
+                targets.append(directory)
+    installed = []
+    base = files(loaded)
+    if "SKILL.md" not in base or "scripts/patent_quality.py" not in base:
+        raise ValueError("实际加载目录缺少入口或回归工具")
+    for root in targets:
+        root = Path(root)
+        if not root.is_dir():
+            installed.append(dict(path=str(root), state="absent"))
+            continue
+        got = files(root)
+        changed = [key for key in sorted(base) if got.get(key) != base[key]]
+        extra = sorted(set(got) - set(base))
+        installed.append(dict(path=str(root), state="different" if changed or extra else "same",
+                              changed=changed, extra=extra, files=len(got)))
+    return dict(release=RELEASE, loaded=str(loaded), files=len(base), installations=installed,
+                identical=bool(installed) and all(i["state"] == "same" for i in installed))
+
+
+def self_test():
+    if not __debug__:
+        raise RuntimeError("请勿使用优化模式跳过断言")
+    sys.path.insert(0, str(HERE))
+    import patent_workflow as wf
+    import patent_delta as delta
+    import patent_gate as gate
+    import check_form
+    import patent_operations
+    import patent_delivery
+    patent_operations.self_test()
+    patent_delivery.self_test()
+    # Use actual paths and parsers, not snapshots of expected response text.
+    with tempfile.TemporaryDirectory() as sandbox:
+        project = Path(sandbox).resolve()
+        work = project / "manuscript.md"
+        work.write_text("旧稿", "utf8")
+        for version in ("V1.9", "V1.10"):
+            draft = project / ("试样_" + version) / "02_修订源稿" / "manuscript.md"
+            draft.parent.mkdir(parents=True)
+            draft.write_text("新版" + version, "utf8")
+        args = wf.parser().parse_args(["scan", "--project", str(project), "--draft", str(draft),
+                                      "--base", str(work), "--mode", "wording"])
+        result = wf.scan(args)
+        assert result["baseline"]["version"] == "V1.10"
+        assert result["baseline"]["same_content"] is False and result["warnings"]
+        args.requested = "V1.9"
+        old = wf.scan(args)
+        assert old["baseline"]["version"] == "V1.9"
+        assert old["fingerprint"] != result["fingerprint"]
+        # The supervisor stores its ledger outside the draft workspace.
+        control = project / "separate-control"
+        control.mkdir()
+        args.project, args.baseline_root = control, project
+        assert wf.scan(args)["baseline"]["source"] == old["baseline"]["source"]
+        assert work.read_text("utf8") == "旧稿"
+        assert not (project / ".patent-review").exists()
+        assert not compare_installs(ROOT, [project / "absent"])["identical"]
+        assert compare_installs(ROOT, [ROOT])["identical"]
+    docs = {"claims": "1. 一种训练方法，特征在于，残差为右端向量减去矩阵与当前解的乘积所得的向量。"}
+    newer = {"claims": "1. 根据权利要求2所述的训练方法，每次迭代必须重新计算残差。"}
+    diffs = delta.compare(docs, newer)
+    prompts = {q["id"]:q["prompt"] for q in gate.checklist(newer, [], diffs, mode="wording")}
+    assert "T14" in prompts["claim.1"] and "T23" in prompts["claim.1"]
+    assert "独立保护路径" in prompts["change.1"] and "排除递推" in prompts["change.1"]
+    assert "未经委托不补实验" in prompts["evidence"]
+    assert "外部意见" in prompts["prose"]
+    assert not list(check_form.bare_figure_marks("每组至少启用1个探头，掩码取值为1。"))
+    assert list(check_form.bare_figure_marks("支架12与壳体2连接。"))
+    prose = (ROOT / "references/prose.md").read_text("utf-8-sig")
+    assert re.findall(r"(?m)^\| T(1[4-9]|2[0-3]) \|", prose) == [str(i) for i in range(14, 24)]
+    print("patent_quality self-test PASS", RELEASE)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__)
+    actions = p.add_mutually_exclusive_group(required=True)
+    actions.add_argument("--self-test", action="store_true")
+    actions.add_argument("--check-installed", action="store_true")
+    p.add_argument("--target", type=Path, action="append", help="只读比较指定安装目录，可重复")
+    args = p.parse_args(argv)
+    if args.self_test:
+        self_test()
+        return 0
+    result = compare_installs(targets=args.target)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0 if result["identical"] else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

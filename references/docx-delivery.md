@@ -1,6 +1,16 @@
 # DOCX template delivery and QA
 
-Use this reference when the requested output is a Word document based on a supplied patent template.
+Use this reference for patent documents in Word. Apply template-specific checks only when a template is supplied.
+
+## 继承交付要求
+
+从本次委托和同案有效决定中确认交付位置、格式、版本、是否分件、可编辑要求和暂不填写的信息。若明确要求仅交付 Word，渲染预览和内部核对材料留在工作区。要求本地保存时回读指定位置的实际文件，核对版本与文件名后再报告路径。不要把某一份的姓名、模板、技术参数或权项数用于其他项目。
+
+## 回查公式与字符
+
+- 需要可编辑公式时，优先使用 Word 原生公式（OMML）。回读 `m:oMath` 的结构及普通文字中的 `w:vertAlign`。逐式核实分子分母、上下标、括号和运算对象。数量相同仍须检查内容及位置。
+- 形近字符先对照原始字符、变量定义与字形。区分下标形式 `H_Z` 与单位 `Hz`、小写字母 `l` 与数字 `1`。提取文本遗漏上下标或预览器不显示公式时，回查原件并说明核验限制，不能据此改写正确公式。
+- 按所在章节核实图形对象，区分技术数量、步骤编号和附图标记。说明书中的附图不能直接判为权利要求中含图。分件另行核实。
 
 ## Template handling
 

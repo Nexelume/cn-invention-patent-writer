@@ -55,8 +55,9 @@ def _verified(args, answers, output):
     if result["status"] != "reviewed":
         raise ValueError("拒绝发布。" + "。".join(result["blockers"][:3]))
     # 只归档可信扫描和已核字段，丢弃外部传入的状态、清单、告警等。
+    by_id = {item["id"]: item for item in report["items"]}
     checked = {"fingerprint": report["fingerprint"], "answers": [
-        {k: row[k] for k in ("id", "verdict", "evidence", "finding")} for row in data["answers"]
+        workflow.gate.checked_answer(by_id[row["id"]], row) for row in data["answers"]
     ]}
     receipt = {**result, "scan_digest": workflow.digest(report), "answers_digest": workflow.digest(checked),
                "draft": report["materials"]["draft"]}

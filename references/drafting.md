@@ -4,22 +4,21 @@ Use this reference for invention selection, application splitting, technical dis
 
 ## Select the inventive spine
 
-Write the invention in one sentence:
-
-> Under [technical condition], apply [necessary structure or operation] to [technical object] via [mechanism], producing [direct technical effect].
+初稿先复用[实际问题](project-intake.md#problem-and-material-check)与[路线取舍](invention-selection.md)的已有结论。用一句话概括发明主线，写明在什么技术条件下，采取何种操作或结构，如何作用于技术对象，产生什么直接效果。
 
 If this sentence contains several “and independently also” branches, test whether separate applications are warranted. Each split direction must have its own complete input–mechanism–output–effect chain and its own closest-prior-art comparison.
 
 ## Problem and innovation matrix
 
-Retain the template's problem labels exactly when the user requests it. Populate each row as:
+在原有问题与创新点对照中，按实际内容区分核心构思、支撑机制、特定工况下的改进和可替换的实现细节。允许一项手段承担多种作用，无需凑齐层级。用户指定的问题标签保持原样。每行写清具体设计约束或原有做法的局限、区别手段改变的操作或结构、直接效果如何缓解原问题。按[证据状态](evidence.md)区分实测、计算、拟议方案、配置值、验收标准与未知。归于某篇文献的局限须有原文依据。
 
-- problem: a specific design constraint or a technical deficiency of the actual baseline. Attribute a deficiency to a publication only when verified.
-- innovation: the distinguishing technical means that resolves that deficiency;
-- effect: the result directly caused by that means;
-- evidence status: measured, calculated, proposed, configured, acceptance criterion, or unknown.
+以实际用途决定篇幅，以[保护范围](claim-coverage.md)确定权项限定。主问题和核心构思应覆盖独立权利要求的主线。一般将可选实现置于从属项、实施例或后备方案。简述的特征仍可能是某条权项的必要限定，不能按叙述层级自动增删或下放。
 
-The main problem and main innovation must cover the independent-claim spine. Secondary rows should normally become dependent claims, optional embodiments, or fallback positions.
+## 从技术手段写到实际价值
+
+把取舍理由写进申请正文。背景交代原有做法在哪一步受限、造成什么后果。发明内容解释为何选择该手段，沿关键操作写到中间量或状态的变化、最终输出和实际用途。实施例选用能看出该区别的工况，说明作用成立的条件、伴随代价或失效情形。逐项定位正文依据，避免关键解释只出现在内部答卷中。
+
+详述影响实施或效果成立的分工、接口和边界。常规步骤、附加分支和对照方法写到足以理解与复核即可。若删去某项细节会妨碍实施、改变比较结论或遗漏必要限定，则保留。按委托范围修改，权利要求中不插入选择动机或实验评价。
 
 ## Claims architecture
 

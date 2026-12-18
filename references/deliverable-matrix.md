@@ -37,3 +37,15 @@ For disclosures, identify protection suggestions and pending decisions as workin
 For a complete package, state requested deliverables, delivered files or sections, checks actually run, checks not run and why, unresolved evidence or legal uncertainty, and the next actionable step. “Drafted” is not “complete” unless the requested gates passed.
 
 For full drafting or revision, record internally and summarize when relevant: the field of art and classification used, the size of the term table, which terms were sourced from standards or literature, and any remaining `【术语待核】`. See [terminology.md](terminology.md). Filing-oriented deliverables also report the formal-checklist items that could not be checked. See [formal-checklist.md](formal-checklist.md).
+
+## 成套修订的文件联查
+
+从基准版拟出受影响文件，再同实际新版目录比对。只比较两个独立交付目录，不传含历史稿、工作区或其他发明的上级目录。先从同案决定恢复表达要求，按本次授权修改。运行以下只读命令，按实际路径替换参数。
+
+```text
+python -I -B -X utf8 scripts/patent_delivery.py --base 旧交付目录 --draft 新交付目录 --direction 方向键 --wording
+```
+
+仅改表达时加 `--wording` 核对原生公式结构。没有登记方向时省略 `--direction`，可重复提供 `--retired 旧称`。局部审查仍按局部范围执行。程序按相对路径配对，忽略文件名中的版本号，列出缺失、旧称、常规合稿与分件差异和附图引用变化。缺失或重命名件须明确对应关系，独立版本目录无共同命名规则时人工配对。
+
+退出码 2 表示差异或输入错误，1 表示有人工核查项，0 只表示已覆盖的机械检查一致。图内文字、原文引证、非标准模板、表格数据来源、图号及叙述语义均需核原件。逐项定位、确认或修复后再报同步范围。禁止按修改时间、单一稿件、无旧词或文件数量断言整套同步。

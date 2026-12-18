@@ -109,3 +109,16 @@ python scripts/check_form.py claims.docx --kind claims
 `FAIL` 表示发现检查项不合格，`WARN` 是待复核提示，`SKIP` 是没有检查。退出码为 0 只表示本次没有 `FAIL`，仍需核对提示和跳过项；若脚本报文件不存在等错误，请先处理运行问题。脚本能检查部分结构与形式问题；它不能判断技术是否可实施、是否具备创造性，也不能代替 Word 的视觉检查。详见 [README 的脚本用法](README.md#形式自检脚本)。
 
 检索覆盖受可访问资料限制，候选机制和草稿供研究者、发明人及代理师复核。技能不会代你执行实验、向外发送未公开材料或提交专利申请。
+
+
+## 核对旧称与成套修订
+
+先用 `python -I -B -X utf8 scripts/patent_conclusions.py recall 方向键` 查同案技术结论。按[表达决定](../references/technical-conclusions.md)单独记录适用版本、依据、当前写法和旧称。扫描稿件时传入同一方向键。引用旧文献时保留原文，避免自动替换。
+
+在技能目录执行下列只读检查，使用两个独立的交付目录，按实际情况替换参数。
+
+```text
+python -I -B -X utf8 scripts/patent_delivery.py --base 旧版目录 --draft 新版目录 --direction 方向键 --wording
+```
+
+只改表述时保留 `--wording`。没有登记的方向时可用 `--retired 旧称` 替换方向参数。程序返回 0 表示所查机械项目一致，1 表示需人工核验，2 表示发现差异或输入错误。仍须核对原始图件、技术含义和效果证据。

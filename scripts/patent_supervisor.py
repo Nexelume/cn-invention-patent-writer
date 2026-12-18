@@ -95,7 +95,7 @@ class Monitor:
 
     def arguments(self):
         c = self.cfg
-        args = argparse.Namespace(project=self.root, mode=self.state.get("mode", c["mode"]),
+        args = argparse.Namespace(project=self.root, baseline_root=self.work, mode=self.state.get("mode", c["mode"]),
                                   base=Path(c["base"]), draft=Path(c["draft"]),
                                   evidence=[Path(p) for p in c["evidence"]],
                                   terms=Path(c["terms"]) if c["terms"] else None,
@@ -178,8 +178,7 @@ class Monitor:
         report = workflow.scan(args)
         require(report["project"]["head"] == self.state["ledger_head"], "决定发生变化")
         store(self.work / "review.json", report)
-        template = [{"id": item["id"], "verdict": "", "evidence": "", "finding": ""}
-                    for item in report["items"]]
+        template = [workflow.gate.answer_template(item) for item in report["items"]]
         store(self.work / "answers.template.json", {"fingerprint": report["fingerprint"], "answers": template})
         errors = list(report["blockers"])
         if self.state["pending"]:

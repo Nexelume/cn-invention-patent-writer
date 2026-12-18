@@ -6,6 +6,12 @@
 
 想按场景了解这个技能能做什么、要准备哪些材料以及会收到什么，请看[功能与使用说明](USER_GUIDE.md)。
 
+## 2026.12.18.3
+
+本版将技术结论和表达决定分开保存。旧称仍可检索，改稿时按同一发明的当前用语复核。程序会提示运算顺序、权重用途、归一化范围、统计结论与可选路径的变化，并检查合稿、分件和附图是否同步。详见[使用指南](USER_GUIDE.md)。
+
+在仓库根目录运行 `python -I -B -X utf8 scripts/patent_quality.py --self-test` 做快速检查。更新前先保存本地定制，更新后用 `python -I -B -X utf8 scripts/patent_quality.py --check-installed --target 安装目录` 对照实际入口。已安装的副本需要单独更新。
+
 ## 安装
 
 在仓库根目录用 Python 3.10 或更新版本创建导入包。
