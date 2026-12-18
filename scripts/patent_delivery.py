@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_form
 import patent_conclusions as memory
 import patent_library as library
+from patent_vsdx import inspect_vsdx
 
 VERSION = re.compile(r"(?i)v\d+(?:\.\d+)+(?!\d)")
 TEXT = {".txt", ".md", ".tex", ".svg", ".docx"}
@@ -73,21 +74,96 @@ def _normal(text):
     return re.sub(r"\s+", "", re.sub(r"(?m)^\s*\[\d{4}\]", "", text))
 
 
-def audit(before, after, rules=(), *, wording=False):
+_FIGURE = re.compile(r"(?i)^\s*(?:\d+[_. -]+)?(?:附?图|fig(?:ure)?\.?)[_ -]*(\d{1,5})(?!\d)")
+
+
+def _figure(stem):
+    hit = _FIGURE.match(stem)
+    return int(hit[1]) if hit and "摘要" not in stem else None
+
+
+def _captions(path, text):
+    """Use patent drawing captions, not arbitrary figure references in reports or citations."""
+    if "摘要" in path.stem or not re.search("说明书|申请稿|申请文件|合并稿|^附图$|manuscript", path.stem, re.I):
+        return set()
+    caption = r"(?m)^\s*(?:#+\s*)?(?:\[\d{4}\]\s*)?图\s*(\d{1,5})(?=\s|[示为是表给描显所：:、.．-]|$)"
+    return {int(n) for n in re.findall(caption, text)}
+
+
+def _drawings(a, b, after, expected, changed_sources, rules, required, failures, review):
+    pages, reports = {}, {}
+    for key, p in b.items():
+        if p.suffix.lower() != ".vsdx":
+            continue
+        rel = p.relative_to(after).as_posix()
+        doc = inspect_vsdx(p)
+        reports[rel] = [{k:v for k,v in page.items() if k != "text"} for page in doc["pages"]]
+        failures.extend(f"{rel} {msg}" for msg in doc["errors"])
+        review.extend(f"{rel} {msg}" for msg in doc["warnings"])
+        if doc["errors"]:
+            continue
+        old = a.get(key)
+        identical = old is not None and old.read_bytes() == p.read_bytes()
+        single = _figure(p.stem) if len(doc["pages"]) == 1 else None
+        seen = set()
+        for page in doc["pages"]:
+            number = _figure(page["name"])
+            location = f"{rel} / {page['name']}"
+            for term in expressions(page["name"] + "\n" + page["text"], rules):
+                review.append(f"旧称「{term}」{location}，核对图中文字")
+            if single is not None and number is not None and number != single:
+                failures.append("Visio 文件名与页名图号冲突 " + location)
+                continue
+            number = number or single
+            if not number:
+                review.append("请确认 Visio 页对应的图号 " + location)
+                continue
+            if number in seen:
+                failures.append("同一 Visio 文件内图号重复 " + location)
+            seen.add(number)
+            if identical and number in changed_sources:
+                review.append("图源或成图已变，Visio 文件未更新 " + location)
+            labels = sorted(_normal(t) for t in page["text"].splitlines() if t.strip())
+            if number in pages and pages[number][0] != labels:
+                failures.append(f"图{number} 的 Visio 各副本文字不一致 {pages[number][1]} / {location}")
+            pages[number] = labels, location
+    if required:
+        for n in sorted(expected - pages.keys()):
+            failures.append(f"图{n} 缺少有效的可编辑 VSDX 分件或合册页")
+        for key in a.keys() - b.keys():
+            if key.lower().endswith(".vsdx"):
+                old = inspect_vsdx(a[key])
+                nums = {_figure(page["name"]) or _figure(a[key].stem) for page in old["pages"]}
+                if not nums or not nums <= pages.keys():
+                    review.append("原 Visio 文件缺失或改名，核对图号与交付范围 " + key)
+    return dict(required=required, expected=sorted(expected), covered=sorted(pages), files=reports)
+
+
+def audit(before, after, rules=(), *, wording=False, require_vsdx=True):
     before, after = Path(before).absolute(), Path(after).absolute()
     if before.resolve() == after.resolve() or before.resolve() in after.resolve().parents or after.resolve() in before.resolve().parents:
         raise ValueError("两版交付目录必须独立")
     a, b = _parts(before), _parts(after)
     failures, review, changed, figures, documents, main, split = [], [], [], {}, {}, [], {}
     retired_removed = []
+    expected, changed_sources = set(), set()
+    drawing_without_captions = False
     for k in sorted(a.keys()-b.keys()):
-        failures.append("缺少原交付件或已改名，核对对应关系 " + k)
+        if not k.lower().endswith(".vsdx"):
+            failures.append("缺少原交付件或已改名，核对对应关系 " + k)
     for k,p in b.items():
         rel = p.relative_to(after).as_posix()
         old, ext = a.get(k), p.suffix.lower()
         different = not old or old.read_bytes() != p.read_bytes()
         if different:
             changed.append(rel)
+        if ext == ".vsdx":
+            continue
+        number = _figure(p.stem)
+        if number and ext in FIG | {".tex", ".svg", ".pdf"}:
+            expected.add(number)
+            if old and different:
+                changed_sources.add(number)
         if ext in FIG:
             if different:
                 figures[rel] = hashlib.sha256(p.read_bytes()).hexdigest()
@@ -120,6 +196,11 @@ def audit(before, after, rules=(), *, wording=False):
         except (UnicodeError, OSError, ValueError, zipfile.BadZipFile, ET.ParseError, KeyError, SystemExit) as exc:
             failures.append(f"无法核对 {rel} {exc}")
             continue
+        if ext in {".docx", ".txt", ".md"}:
+            ids = _captions(p, text)
+            expected.update(ids)
+            if ext == ".docx" and "说明书附图" in p.stem and media and not ids:
+                drawing_without_captions = True
         for term in expressions(text, rules):
             lines = [str(i) for i,t in enumerate(text.splitlines(),1) if term in t]
             review.append(f"旧称「{term}」{rel}，提取段落 {','.join(lines[:6]) or '跨行'}，核对是否为引文或历史说明")
@@ -147,9 +228,14 @@ def audit(before, after, rules=(), *, wording=False):
         review.append("未唯一定位合并稿，不能自动比对分件")
     if not rules:
         review.append("未提供本案的历史用语，请人工核对")
+    vsdx = _drawings(a, b, after, expected, changed_sources, rules, require_vsdx, failures, review)
+    if require_vsdx and drawing_without_captions:
+        if not vsdx["files"] and not expected:
+            failures.append("说明书附图含图片但无可编辑 VSDX")
+        review.append("说明书附图含未识别图号的图片，人工核对图号及源页")
     return dict(status="different" if failures else "review" if review else "matched",
-                files=len(b), changed=changed, retired_removed=retired_removed, differences=failures, manual=review,
-                limits="仅核对文件对应、已知旧称、可解析的合稿分件及原生公式和嵌图差异。图片内容、技术等义与证据须人工复核。")
+                files=len(b), changed=changed, retired_removed=retired_removed, differences=failures, manual=review, vsdx=vsdx,
+                limits="仅核对文件、旧称、可解析的合稿分件、原生公式、嵌图及 Visio 结构。图形布局、逻辑、技术等义与证据须人工复核。")
 
 
 def self_test():
@@ -175,11 +261,12 @@ def main():
     parser.add_argument("--direction")
     parser.add_argument("--retired",action="append",default=[])
     parser.add_argument("--wording",action="store_true")
+    parser.add_argument("--no-vsdx", action="store_true", help="仅在委托明确不要求图源时跳过缺件检查，已有 VSDX 仍核查")
     args = parser.parse_args()
     rules = policies(args.direction)
     if args.retired:
         rules.append(dict(retired=args.retired))
-    result = audit(args.base,args.draft,rules,wording=args.wording)
+    result = audit(args.base,args.draft,rules,wording=args.wording,require_vsdx=not args.no_vsdx)
     print(json.dumps(result,ensure_ascii=False,indent=2))
     return {"different":2,"review":1,"matched":0}[result["status"]]
 

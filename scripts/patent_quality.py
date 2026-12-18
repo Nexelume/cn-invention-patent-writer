@@ -13,7 +13,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 NAME = "cn-invention-patent-writer"
-RELEASE = "2026.12.18.3"
+RELEASE = "2026.12.18.4"
 
 
 def files(root):
@@ -67,8 +67,10 @@ def self_test():
     import check_form
     import patent_operations
     import patent_delivery
+    import patent_vsdx
     patent_operations.self_test()
     patent_delivery.self_test()
+    patent_vsdx.self_test()
     # Use actual paths and parsers, not snapshots of expected response text.
     with tempfile.TemporaryDirectory() as sandbox:
         project = Path(sandbox).resolve()

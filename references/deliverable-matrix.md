@@ -12,12 +12,19 @@ Use this reference to route the requested output and prevent partial delivery fr
 | Prior-art search | source register, queries, feature matrix, exact citations, limitations | bibliographic and passage verification |
 | Technical disclosure | title, field, background, problem, solution, effects and implementable embodiment, plus figures, alternatives or protection suggestions as requested or useful | compare [mechanism](mechanism-review.md) and embodiments, [evidence](evidence.md), pending facts and decisions |
 | Claims | actual independent and dependent claim language with corresponding claim types where supported | [bidirectional coverage](claim-coverage.md), alternative dependencies, unity and scope |
-| Full application package | actual claims, specification, abstract, applicable drawings and abstract figure, plus requested forms or confirmed filing data | inventory and formal checks for each component, cross-document consistency |
+| Full application package | actual claims, specification, abstract, applicable drawings and abstract figure, plus requested forms or confirmed filing data. Supply editable Visio sources separately unless the requested format excludes them | inventory and formal checks for each component, cross-document consistency |
 | Office-action preparation | cited-reference feature map, response positions, amendments, evidence | distinguish novelty from inventive step |
 | DOCX delivery | template-preserving editable files and change record | structural and visual QA where possible |
 | Audit only | findings, severity, evidence, recommended corrections | no silent file mutation |
 
 创作交底书、申请稿或改变技术主线时，按[资料核对](project-intake.md#problem-and-material-check)检查依据。由探索转入起草的方案另核[交接条件](idea-discovery.md#handoff-to-drafting)。资料不足时说明受影响的内容及最小缺项，继续完成有依据的部分。只有委托包含探索时才转入探索，不用其他交付物替换用户要求的工作。
+
+## 可编辑附图源文件
+
+- 成套申请材料有附图或受托制图时，先从说明书附图说明、正文及实际附图列出本版图号与子图。没有附图、仅审查或明确仅交付 Word 等限定格式时，不额外制图。后续明确补图源时按新委托执行。
+- 按图号在独立图源目录默认每图交付一个 `.vsdx`，文件名含图号和简短图名。可另附多页合册，每页按图号命名。按委托仅交合册时逐页核对。摘要附图复用所选说明书附图的同一图源，不重复编号。保留 Word 分件、原有绘图源文件及成图。
+- 修订时从实际图号核对增删和变更，联查独立文件、合册、成图、嵌图、摘要附图与说明书中的引用。沿用上一版未变的图时也核实对应关系。只补可编辑图源时保持已确认的正文和图意不变。若交付压缩包，重新打开包内文件核实每一图，不能只查工作目录。
+- 按[附图核验](docx-delivery.md)检查。缺源、图号遗漏、整页贴图或新旧图意不一致时，修复后再称已交齐可编辑图源。若工具受限，交付可完成部分并列明缺项和未核范围。
 
 ## 多轮修订与验收
 

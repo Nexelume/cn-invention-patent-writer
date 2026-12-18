@@ -44,6 +44,8 @@ Provision numbers follow [legal-baseline.md](legal-baseline.md) (2023 修订版�
 | F6 | 线条清晰可辨，黑白，背景干净 | 渲染后目视检查 | `[人]` |
 | F7 | 版心四周无框线 | 渲染后目视检查 | `[人]` |
 
+**内部交付核对**　可编辑 Visio 图源作为维护材料单独交付，不列为法定提交分件。按[交付范围](deliverable-matrix.md)逐图确认源文件及摘要附图对应关系。图源缺失单列为交付缺项，不据此判定申请文件形式不合格。
+
 ## Claims (权利要求书) — 细则第 22 条至第 25 条
 
 | # | Check | How to judge | |
