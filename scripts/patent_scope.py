@@ -19,13 +19,15 @@ if str(HERE) not in sys.path:
 from patent_delta import _REF, _RANGE, _DEPEND
 
 FIELDS = {
-    "core": "本项解决的问题、不可缺少的关系及移除后的后果",
-    "alternative": "替换或删除一个具体条件，说明保留的功能、受阻的限定与其他可用权项",
-    "support": "本项组合及拟概括范围的原文位置，无依据时指明缺口与保留边界",
+    "core": "省略测试：只移除此限定，说明书提出的问题能否解决，哪一效果保留或消失",
+    "alternative": "替代测试：只换一种实现，在相同条件下核对技术效果、受阻原句与可用分支",
+    "prior_art": "创造性测试：与已核最接近方案比较，指出删后剩余区别、效果及是否需从属退守，未核时说明缺口",
+    "support": "支持性测试：定位说明书原文，举出拟概括后覆盖的边界实现并核对可实施性",
     "choice": "区分技术必要性与现有技术区别，说明保留、下移或待核理由及证据边界",
 }
 # Candidate cues only. The complete text must also be read without these cues.
 _CUES = (
+    ("实现路径", r"非线性复数编码|维数相同|取共轭后|逐点编码|加权求和|取幅值|内圈|外圈|固定半径|固定步长|固定阈值|双线性插值|滑动平均|脉冲宽度调制|热压成型|超声焊接"),
     ("具体实现", r"(?:(?:非恒定)?径向|非恒定|非?线性|门控)激活|激活函数|无偏置|逐分量(?:相乘|取幅值)|增益随.{1,12}幅值.{0,5}变化|共轭(?:相乘|乘积)|"
               r"算术平均|等权(?:重|求和)?|正交分解|乔列斯基|共轭梯度|卷积层|全连接层|"
               r"螺纹连接|焊接|铆接|步进电机|气缸|液压缸|不锈钢|铝合金|激光焊|真空干燥"),
@@ -131,7 +133,17 @@ def analyse(lines, markers):
                                 body_refs=calls, issues=issues, cues=cues,
                                 role="dependent" if parents else "independent"))
         index = {row["number"]:row for row in records if counts[row["number"]] == 1}
+        # Compare only explicit implementation cues, never merge alternative routes.
+        owners = {}
         for row in records:
+            if row["role"] == "independent" and counts[row["number"]] == 1:
+                for cue in row["cues"]:
+                    if cue["category"] in ("具体实现", "实现路径"):
+                        owners.setdefault(cue["text"], []).append(row["number"])
+        for row in records:
+            row["shared_cues"] = {c["text"]: [n for n in owners[c["text"]] if n != row["number"]]
+                for c in row["cues"] if row["number"] in owners.get(c["text"], ())
+                and len(owners[c["text"]]) > 1}
             paths, warnings = _routes(row["number"], index)
             row["paths"] = paths
             row["issues"] = list(dict.fromkeys(row["issues"] + warnings))
@@ -148,7 +160,11 @@ def prompt(row):
         return "、".join(f"「{q['text']}」(行{q['line']})" for q in cues[:5])
     parts = []
     if row["role"] == "independent":
-        parts.append("按独立主题候选复核，包括原文未改部分。逐项说明删除或替换的影响、区别依据及可概括边界。")
+        parts.append("按独立主题候选复核，包括原文未改部分。逐项完成省略测试、替代测试、创造性测试和支持性测试。可替代不等于可以删除。")
+        if row.get("shared_cues"):
+            pairs = ["「" + t + "」亦见权" + "、".join(ns)
+                     for t, ns in list(row["shared_cues"].items())[:4]]
+            parts.append("，".join(pairs) + "。逐项核对必要性和对照实验共用步骤，假设替代方案不自动入稿。")
         if row["cues"]:
             parts.append("先查 " + phrases(row["cues"]) + "。")
     else:
@@ -179,6 +195,12 @@ def self_test():
     assert rows[2]["inherited"]["2"][0]["line"] == 3
     assert rows[3]["role"] == "independent" and rows[3]["body_refs"] == ["1", "2", "3"]
     assert "气缸" in prompt(rows[2])
+    a, b, c = scan({"claims":"1.一种控制方法，逐点进行非线性复数编码。\n2.根据权利要求1所述的方法，采用非线性复数编码。\n3.一种训练方法，采用非线性复数编码。"})
+    assert a["shared_cues"] == {"非线性复数编码":["3"]} and not b["shared_cues"]
+    assert "亦见权1" in prompt(c) and "不自动入稿" in prompt(c)
+    u, v, w = scan({"claims":"1.一种控制方法，预测参数。\n2.根据权利要求1所述的方法，采用加权求和。\n3.一种训练方法，采用加权求和。"})
+    assert not any(x["shared_cues"] for x in (u,v,w))
+    assert scan({"claims":"1.一种装置，采用热压成型。\n2.一种制备方法，采用热压成型。"})[1]["shared_cues"] == {"热压成型":["1"]}
     assert scan({"specification": "1.实施例。" }) == []
 
 

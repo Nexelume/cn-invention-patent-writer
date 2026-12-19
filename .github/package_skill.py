@@ -27,6 +27,10 @@ def main():
             if source.name.casefold() not in {"readme.md", "user_guide.md"}:
                 files[source.relative_to(root).as_posix()] = source
 
+    for filename in ("gen_draft.py", "check_patent.py", "disclosure-example.md", "LICENSE"):
+        name = "scripts/disclosure_tools/" + filename
+        files[name] = root / name
+
     try:
         archive = BytesIO()
         with ZipFile(archive, "w", compression=ZIP_DEFLATED) as bundle:

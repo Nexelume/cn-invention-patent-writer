@@ -52,7 +52,16 @@ REVIEW = [
     ("change.1", "两稿实施例一第1句", "介词从“把”改为“将”，压紧的位置仍在挡块上。"),
     ("scope-check", "基准稿和修订稿实施例一", "委托仅修改说明书，未变动摘要和装置独立项。"),
     ("history-check", "初始项目记录共0条", "新建虚构项目无既有决定，仅收到修订说明书的委托。"),
-    ("form-check", "合稿权利要求1及摘要", "本例未单列术语表，已对照两处的挡块和压板，称谓一致。"),
+    ("six.form.1", "合稿权利要求1及摘要", "本例未单列术语表，已对照两处的挡块和压板，称谓一致。"),
+        ('six.form.2', '合稿权项1和实施例一', '压板与挡块配合定位纸张，纸张位置受机械接触约束。'),
+        ('six.form.3', '合稿权项1和实施例一', '压板与挡块配合定位纸张，未见额外驱动电路。'),
+        ('six.form.4', '合稿权项1和实施例一', '压板与挡块配合定位纸张，摘要中未增加新的机构。'),
+        ('six.layers.reverse', '合稿权项1和实施例一', '压板与挡块配合定位纸张，交付稿与样例动作主体一致。'),
+        ('six.support.1.1', '合稿权项1和实施例一', '压板与挡块配合定位纸张，装置用途限定在送纸工序。'),
+        ('six.support.1.2', '合稿权项1和实施例一', '压板与挡块配合定位纸张，机械接触限定了送纸路径。'),
+        ('six.ladder.1', '合稿权项1和实施例一', '压板与挡块配合定位纸张，独立项未引用其他权项。'),
+        ('six.recheck.1', '合稿权项1和实施例一', '压板与挡块配合定位纸张，修改说明未改变限位方向。'),
+        ('six.recheck.support', '合稿权项1和实施例一', '压板与挡块配合定位纸张，说明书仍有定位机构的依据。'),
 ]
 
 
@@ -245,12 +254,23 @@ class SupervisorTests(unittest.TestCase):
         self.assertCountEqual([i["id"] for i in scan["items"]], [r[0] for r in REVIEW])
         rows = [dict(id=k, verdict="na" if k in ("formula", "visuals") else "pass",
                      evidence=evidence, finding=finding) for k, evidence, finding in REVIEW]
+        # Synthetic paper-feeder fixture only. Exact audit IDs are asserted separately.
+        fields = dict(locator="权利要求1的机构名称", inspection="逐字核对实施例一的配合关系", action="保留原稿对纸张限位的表述",
+            facts="仅有机械定位描述，无实测精度",invention="通过约束运动路径减少偏移",model="活动件受力移动并接触纸张",rights="保留两部件之间的配合关系",
+            support="实施例一给出压板与挡块配合动作",disclosure="送纸动作可按该实例执行",delivery="仅对本例合稿的机械名称作比对",
+            feature="送纸时压板与挡块配合完成限位",example="实施例一以纸张为作用对象",step="先接触纸张再完成定位",effect="限制了送纸时的横向偏移",
+            inherited="权项一独立，无引用项",difference="限定了活动件与限位件的配合",fallback="本例仅给出一种送纸机构，未列退守项",
+            links="权项一的定位件在实施例一仍有记载",result="修改后没有增加新的定位方向")
+        for entry in rows:
+            if entry["id"].startswith("six."):
+                keys=next(q for q in scan["items"] if q["id"]==entry["id"]).get("review_fields",{}).get("audit",{})
+                if keys:entry["audit"]={field:fields[field] for field in keys}
         rows[0]["reading"] = dict(mode="self", problem="折叠时纸片容易偏移",
             choice="挡块限位，只有挡块不能主动压紧", effect="实施例一中压板把纸片压紧在挡块上",
             match="同一上下文自查，动作主体一致，未引入额外效果。")
         rows[4]["scope_review"] = dict(core="压板与挡块配合压紧纸片，移除压板不能主动压紧",
             alternative="改为吸附定位失去挡块和压板配合，不符合本项", support="实施例一压板相对挡块移动",
-            choice="按已披露的压紧关系保留，未对外部文献作判断")
+            prior_art="挡块配合的文献依据待核", choice="按已披露的压紧关系保留，未对外部文献作判断")
         data = dict(fingerprint=scan["fingerprint"], answers=rows)
         self.answers.write_text(json.dumps(data, ensure_ascii=False), encoding="utf8")
         return data

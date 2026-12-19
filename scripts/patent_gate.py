@@ -179,7 +179,7 @@ def checklist(documents: dict[str, str], events: list[dict], changes: list[dict]
         tags = "、".join(change["tags"]) if isinstance(change.get("tags"), list) else str(change.get("tags", ""))
         value = " 对照原文，定位新稿中保留该设计理由或效果边界的位置，若已撤下，说明依据。" if "价值" in tags else ""
         add(f"change.{i}", f"第{i}处变化（{change['scope']} {change['location']}）。原「{old}」改为「{new}」。"
-            f"提示标签 {_excerpt(tags) or '无'}。核对完整差异。哪项授权和公开依据支持这处改动？限定、效果及关联分件受何影响？是否引入回退？"+value)
+            f"提示标签 {_excerpt(tags) or '无'}。核对完整差异。哪项授权和公开依据支持这处改动？限定、效果及关联分件受何影响？是否引入回退？列出改动收益及代价，核对全组合要求、数学关系与执行顺序，举出可能排除的等效实现并对照已解决事项。"+value)
     return items
 
 
@@ -249,6 +249,10 @@ def _review_errors(item, answer):
             if (_placeholder(value) or len(compact) < 3 or compact in seen
                     or compact == _compact(explanation)):
                 yield f"请具体填写 {group}.{name}，{explanation}"
+            elif group == "audit" and _UNRESOLVED.search(value):
+                yield f"{group}.{name} 仍有未决事项"
+            elif group == "audit" and name in ("support","source","locator") and not _LOCATOR.search(value):
+                yield f"{group}.{name} 需可定位的原文、图号或段号"
             elif group == "scope_review" and name == "support" and not _LOCATOR.search(value):
                 yield "scope_review.support 请写明原文位置或引述待核的具体限定"
             elif group == "reading" and name == "effect" and not _LOCATOR.search(value):
@@ -352,7 +356,7 @@ def self_test():
     assert any("scope_review" in problem for problem in validate(items, answers))
     answers[4]["scope_review"] = dict(core="楔块接触后限位，去掉楔块则不能止动",
         alternative="限位槽仅在权2出现，无槽楔块仍符合权1", support="实施例一楔块与滑台相抵",
-        choice="保留止动配合，槽形留在从属项，未检索创造性")
+        prior_art="未核楔块止动的最接近方案，区别待核", choice="保留止动配合，槽形留在从属项，未检索创造性")
     assert not validate(items, answers), validate(items, answers)
     assert checked_answer(items[0], answers[0]) == answers[0]
     for bad in (None, [], answers[:-1], answers * 2, [None], [dict(a, verdict="na") for a in answers],

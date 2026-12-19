@@ -10,7 +10,7 @@ Use this reference to route the requested output and prevent partial delivery fr
 | Concept outline | confirmed technical problem, grounded candidate mechanism, expected effect, open design choices | source traceability and unresolved choices |
 | Patent-point mining | grounded candidate cards, ranking only where alternatives exist, evidence gaps, split recommendation where applicable | problem and material check; no unsupported novelty claim |
 | Prior-art search | source register, queries, feature matrix, exact citations, limitations | bibliographic and passage verification |
-| Technical disclosure | [七章交底书](disclosure.md)，背景技术含不足和可编辑对比表，发明内容含架构、原理与算法、实施流程示例 | 对交付件核对 D1–D4、[机制](mechanism-review.md)、实施例、[证据](evidence.md)、图文和未决事项 |
+| Technical disclosure | [九章交底书](disclosure.md)，背景技术含不足和可编辑对比表，问题、方案、具体实施、效果和保护点分章并相互核对 | 对交付件核对 D1–D19、[机制](mechanism-review.md)、实施例、[证据](evidence.md)、图文和未决事项 |
 | Claims | actual independent and dependent claim language with corresponding claim types where supported | [bidirectional coverage](claim-coverage.md), alternative dependencies, unity and scope |
 | Full application package | actual claims, specification, abstract, applicable drawings and abstract figure, plus requested forms or confirmed filing data. Supply editable Visio sources separately unless the requested format excludes them | inventory and formal checks for each component, cross-document consistency |
 | Office-action preparation | cited-reference feature map, response positions, amendments, evidence | distinguish novelty from inventive step |

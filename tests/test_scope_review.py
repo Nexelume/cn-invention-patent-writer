@@ -22,7 +22,7 @@ def claims(text, mode="initial"):
 SAMPLE = ("1.一种夹紧装置，压板由驱动件推动。\n2.根据权利要求1所述的装置，\n驱动件为气缸。\n"
           "3.根据权利要求2所述的装置，设置导轨。")
 NOTES = dict(core="压板由驱动件推动，移除驱动件则不能夹紧", alternative="液压缸仍能推动压板，但无法匹配权2的气缸限定",
-             support="实施例一与实施例二分别公开气缸和液压缸", choice="驱动件概括有两种实例支持，气缸保留为从属分支，未查新")
+             support="实施例一与实施例二分别公开气缸和液压缸", prior_art="未核驱动件与最接近压紧装置的区别", choice="驱动件概括有两种实例支持，气缸保留为从属分支，未查新")
 ANSWER = dict(id="claim.1", verdict="pass", evidence="实施例一、二与权利要求1",
               finding="两种驱动方式都使压板移动，主项未限气缸。", scope_review=NOTES)
 
@@ -64,6 +64,12 @@ class Review(unittest.TestCase):
     def test_original_text_no_scope_fields_for_formatting(self):
         for mode in ("wording", "formula"):
             self.assertFalse(any("review_fields" in q for q in claims(SAMPLE, mode)))
+
+    def test_four_checks_and_shared_features(self):
+        self.assertEqual(set(scope.FIELDS), {"core","alternative","prior_art","support","choice"})
+        scope.self_test()
+        for word in ("省略测试","替代测试","创造性测试","支持性测试"):
+            self.assertIn(word, scope.prompt(scope.scan({"claims":"1.一种送料装置，设有推板。"})[0]))
 
     def test_with_and_without_notes(self):
         q = claims(SAMPLE)[0]

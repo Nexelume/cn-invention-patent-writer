@@ -13,7 +13,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 NAME = "cn-invention-patent-writer"
-RELEASE = "2026.12.19.2"
+RELEASE = "2026.12.19.8"
 
 
 def files(root):
@@ -23,6 +23,8 @@ def files(root):
     for sub, masks in (("references", ("*.md",)), ("scripts", ("*.py", "*.html"))):
         for mask in masks:
             paths.extend((root / sub).glob(mask))
+    for filename in ("gen_draft.py", "check_patent.py", "disclosure-example.md", "LICENSE"):
+        paths.append(root / "scripts" / "disclosure_tools" / filename)
     return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
             for p in sorted(paths) if p.is_file() and not p.is_symlink()}
 
@@ -101,6 +103,13 @@ def self_test():
         assert not (project / ".patent-review").exists()
         assert not compare_installs(ROOT, [project / "absent"])["identical"]
         assert compare_installs(ROOT, [ROOT])["identical"]
+        nested=project / "scripts" / "disclosure_tools"
+        nested.mkdir(parents=True)
+        candidate=nested / "gen_draft.py"
+        candidate.write_text("# regression", encoding="utf8")
+        changed=compare_installs(ROOT, [project])["installations"][0]["changed"]
+        assert "scripts/disclosure_tools/gen_draft.py" in changed
+        assert "scripts/disclosure_tools/gen_draft.py" in files(project)
     docs = {"claims": "1. 一种训练方法，特征在于，残差为右端向量减去矩阵与当前解的乘积所得的向量。"}
     newer = {"claims": "1. 根据权利要求2所述的训练方法，每次迭代必须重新计算残差。"}
     original = next(i for i in gate.checklist(docs, [], [], mode="initial") if i["id"] == "claim.1")

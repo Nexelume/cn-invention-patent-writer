@@ -21,6 +21,8 @@ def _plain(path, *, directory=False, optional=False):
 
 
 def _paths(args, answers, output):
+    if getattr(args,"review_file",None) or getattr(args,"disclosure_layout",None):
+        raise ValueError("受监督发布只采用登记输入，不能另附模板或例外记录")
     paths = [args.project / ".patent-review", answers, args.draft, *args.evidence]
     if args.base:
         paths.append(args.base)
@@ -146,7 +148,7 @@ def self_test():
             "visuals": "正文未附图表也没有引用图号。",
             "scope-check": "仅审查当前两句正文，不作逐版对照。",
             "history-check": "本例初始记录为空，没有其他发明人批注。",
-            "form-check": "全文用词与导轨支承关系一致，本例无术语表。",
+            "six.form.1": "全文用词与导轨支承关系一致，本例无术语表。",
         }
         data = {"fingerprint": report["fingerprint"], "status": "reviewed", "answers": []}
 

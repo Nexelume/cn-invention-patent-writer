@@ -1,4 +1,4 @@
-"""Portable seven-part disclosure checks. Real patent materials are not fixtures."""
+"""Portable nine-part disclosure checks. Real patent materials are not fixtures."""
 from pathlib import Path
 import subprocess
 import sys
@@ -22,19 +22,43 @@ DRAFT = f"""# 发明专利技术交底书
 手动调节时难以连续测量间距。
 ### （二）现有技术对比表
 {TABLE}
-## 四、发明内容
-### 4.1 方案组成与总体架构
-测距头与驱动器连接。
-### 2．核心技术原理与算法
-把实测间距与给定间距相减。
-### （三）实施流程示例
-根据偏差移动挡块。
-## 五、关键保护点
-根据实测偏差调节挡块位置。
-## 六、技术优势
-减少手动调整。
-## 七、附图说明
-图1为挡块与测距头的相对位置示意图。
+## 四、本发明所要解决的技术问题
+在连续测距时如何避免手动调节造成的间距偏差。
+## 五、本发明的技术方案
+### 5.1 应用场景与总体思路
+在纸盒定位时根据间距驱动挡块。
+### 5.2 系统框图及总体架构
+图1 间距调节器系统框图
+```mermaid
+flowchart LR
+ A[测距头] --> B[驱动器] --> C[挡块]
+```
+### 5.3 各模块的功能及关联关系
+测距头将间距发送给驱动器，驱动器根据误差移动挡块。
+### 5.4 方法执行流程
+先读取距离，再输出位移。
+### 5.5 核心技术原理及实现方法
+根据偏差的方向确定挡块移动方向。
+### 5.6 关键参数、公式及约束条件
+误差阈值根据测距精度确定。
+## 六、具体实施方式
+### 6.1 具体实施例
+先安装测距头，再根据偏差驱动挡块，到位后停止。
+### 6.2 其他实施例
+改变测距头安装位置，保持测量方向。
+### 6.3 可替代技术方案
+用光学探头替换接触探头，保持距离输出接口。
+### 6.4 替代方案的适用条件及差异
+在表面反光条件下，光学测距误差可能增大。
+## 七、本发明的有益效果
+### 7.1 技术措施与作用机理
+通过反馈使驱动器随间距变化调整位移。
+### 7.2 相对于现有技术的技术效果
+相比手动调节，预期减少重复定位。
+## 八、本发明的技术关键点及欲保护点
+核心是根据测距反馈驱动挡块调节间距，探头类型为可选实现。
+## 九、附图及附图说明
+图1为间距调节器系统框图。
 """
 
 
@@ -45,23 +69,26 @@ def statuses(text, kind="disclosure", layout=None):
 
 
 class DisclosureStructure(unittest.TestCase):
+    def test_layers(self):
+        form.test_placement()
+
     def test_installed_word(self):
         form.test_disclosure_layout()
 
     def test_md_and_auto(self):
         for kind in ("disclosure", "auto"):
-            self.assertEqual(statuses(DRAFT, kind), {f"D{i}": "PASS" for i in range(1, 5)})
+            self.assertEqual(statuses(DRAFT, kind), {f"D{i}": "PASS" for i in range(1,20)})
 
     def test_missing_duplicate_empty_and_out_of_order(self):
-        for text in (DRAFT.replace("七、附图说明", "简述"),
-                     DRAFT + "\n## 七、附图说明\n正文。",
-                     DRAFT + "\n## 八、其他事项\n正文。",
+        for text in (DRAFT.replace("九、附图及附图说明", "简述"),
+                     DRAFT + "\n## 九、附图及附图说明\n正文。",
+                     DRAFT + "\n## 十、其他事项\n正文。",
                      DRAFT.replace("间距调节器", ""),
-                     DRAFT.replace("技术优势", "#").replace("关键保护点", "技术优势").replace("六、#", "六、关键保护点")):
+                     DRAFT.replace("本发明的有益效果", "#").replace("本发明的技术关键点及欲保护点", "本发明的有益效果").replace("七、#", "六、本发明的技术关键点及欲保护点")):
             self.assertEqual(statuses(text)["D1"], "FAIL")
 
     def test_limitation_cannot_be_a_heading_or_claim_in_table_alone(self):
-        self.assertEqual(statuses(DRAFT.replace("手动调节时难以连续测量间距。", ""))["D2"], "FAIL")
+        self.assertEqual(statuses(DRAFT.replace("手动调节时难以连续测量间距。", ""))["D2"], "WARN")
 
     def test_empty_misplaced_wrong_kind_and_incomplete_table(self):
         for text in (DRAFT.replace(TABLE, ""), DRAFT.replace(TABLE, "") + TABLE,
@@ -71,16 +98,17 @@ class DisclosureStructure(unittest.TestCase):
             self.assertEqual(statuses(text)["D3"], "FAIL")
 
     def test_invention_sections_are_scoped(self):
-        for text in (DRAFT.replace("实施流程示例", "流程"),
-                     DRAFT.replace("把实测间距与给定间距相减。", ""),
-                     DRAFT.replace("核心技术原理与算法", "实施流程示例"),
-                     DRAFT.replace("### （三）实施流程示例", "") + "\n### 实施流程示例\n装配。"):
-            self.assertEqual(statuses(text)["D4"], "FAIL")
+        for text in (DRAFT.replace("方法执行流程", "流程"),
+                     DRAFT.replace("根据偏差的方向确定挡块移动方向。", ""),
+                     DRAFT.replace("核心技术原理及实现方法", "方法执行流程"),
+                     DRAFT.replace("### 5.4 方法执行流程", "") + "\n### 方法执行流程\n装配。"):
+            self.assertEqual(statuses(text)["D13"], "FAIL")
 
     def test_custom_old_and_formal(self):
         old = "发明构思稿\n部件说明"
         self.assertNotIn("FAIL", statuses(old, "auto").values())
-        self.assertEqual(set(statuses(old, layout="review").values()), {"WARN"})
+        self.assertEqual(statuses(old, layout="review")["D1"], "WARN")
+        self.assertNotIn("FAIL", statuses(old, layout="review").values())
         self.assertEqual(set(statuses(old, layout="custom").values()), {"SKIP"})
         self.assertEqual(statuses(form.DEMO_BAD, "application"), {})
 

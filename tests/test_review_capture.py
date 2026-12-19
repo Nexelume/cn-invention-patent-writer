@@ -44,7 +44,7 @@ class CaptureTests(unittest.TestCase):
             ("visuals", "原稿全文1行", "本例无附图，正文也未引用表格。"),
             ("scope-check", "委托与现稿第1行", "本次只起草送纸原理，未改动权项。"),
             ("history-check", "本项目0条决定", "初次立项，没有已确认的历史决定。"),
-            ("form-check", "合稿第1句", "未提供术语表，正文术语与装置名一致。"),
+            ("six.form.1", "合稿第1句", "未提供术语表，正文术语与装置名一致。"),
         ]
         self.rows = [dict(id=i, verdict="na" if i in ("coverage", "formula", "visuals") else "pass",
                           evidence=e, finding=f) for i, e, f in text]

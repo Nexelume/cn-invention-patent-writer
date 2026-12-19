@@ -127,7 +127,7 @@ python scripts/check_form.py --self-test        # 用内置错误样本验证脚
 
 Stdlib only. `.docx` is read through `zipfile`, so paragraph text, revision marks, and embedded graphics are visible without python-docx.
 
-完整交底书用 `--kind disclosure` 检查[七章及三节](disclosure.md)，结构结果只说明本交底书模板符合程度。旧稿只审或局部委托附加 `--disclosure-layout review`，用户另定模板附加 `--disclosure-layout custom` 后逐项核对指定模板。不要将该模板作为法定提交要求。
+完整交底书用 `--kind disclosure` 检查[九章、第五至七章固定小节及内容线索](disclosure.md)，结构结果只说明本交底书模板符合程度。旧稿只审或局部委托附加 `--disclosure-layout review`，用户另定模板附加 `--disclosure-layout custom` 后逐项核对指定模板。不要将该模板作为法定提交要求。
 
 Auto mode uses the document heading and explicit filing sections. Use `--kind claims`, `--kind specification`, or `--kind abstract` for a standalone filing document without a heading. For a single file containing a complete filing text, use `--kind application` and identifiable headings for the three text components. Check separate files individually and use the delivery inventory for the complete package. In a disclosure, embodiment numbering stays outside the claims checks, and pending notes are reported as drafting warnings. An explicit claims section is checked when present. For ambiguous input, review skipped checks and specify the document type where needed.
 
@@ -137,3 +137,19 @@ Auto mode uses the document heading and explicit filing sections. Use `--kind cl
 - 合稿按权利要求书、说明书、说明书摘要分区检索，另检索标题等其余可提取文字。分件分别运行。交底书按可提取全文检查。检查前确认输入为目标版本的正文，避免将内部术语表、修订记录混入申请稿。行号从对应区段首行算起，按行和词计命中数，最多列出前 20 条。
 - 未提供术语表、没有可查禁用词或目标区段无正文时，相应项为 `SKIP`。指定的表格不可读、列数错位、表头错误或无数据行时为 `FAIL`，修复后重查。字面命中按项目约定列为 `FAIL`，逐一排查长词中的子串和引用语境，勿据此断言法律违规。
 - 检索限于提取文字中同一行内的连续字串。跨行、空格变体、同义词、图片文字及提取不全的公式另行核对。对照 [术语审查](terminology.md) 和申请稿核实 C2、S10、T3、T5。用词成立、权项支持、技术公开、摘要内容和版面可读性均需另行判断。
+
+## 通用原理、具体实施与结果分析
+
+申请稿与技术交底书均按段落功能起草和复核，合稿、分件、图表和源稿同步。先写清输入、必要关系、操作和输出。更换场景、样本、尺寸或求解器后仍成立的机制，应脱离本次试验独立表述。独立项仅保留经省略、替代、创造性及支持性核对后需要的特征。不可只因带数字就删除必要范围或从属项限定。
+
+背景说明已有技术及其困难。申请稿在发明内容、交底书在方案及原理部分阐明共性机制。将样本划分、布置、批次采样、实现参数和求解次数放在具体实施例并注明适用范围。结果先交代对照条件及观测，再解释可能原因、假设和局限。区分换位置与换方法等不同对照。对特定现象的理论解释随对应结果，支撑方法成立的普适理论保留在原理处。效果概述可引用有依据的结果。无实验不强设结果章节，不虚构数据。允许在同一实施例内分段说明。
+
+提交前对申请合稿、说明书、权利要求和交底书分别运行 check_form.py，核对 L0 至 L7，按所报位置追溯前后文。未定位、未命中仍须人工复核，记录保留理由或移动位置。不要自动删除、增补实验或修改保护范围。
+
+### 版本重排与复核
+
+先从通用原理说明输入、必要关系和输出，再把可替换的网络层、激活、求解精度、插值、损失归一化和数值保护放到具体实施例。原理公式优先，分支公式随分支，结果解释紧随相应对照。明确已测、推导及预期。一次前向覆盖多个频点等能力须附实现条件。独立权项、从属退守和实施例分别判断。L4 仅提示复核，不自动删除必要特征，禁止仅为通过检查而移动内容。
+
+以本项目最近一次明确约定确定一条样本的含义。分开核算采集单位、存储通道、目标复用、数据隔离和统计单位。不同项目不共享具体数量。L5 按当前稿目录或上级的 patent-counts.json 复核，换数据集时核实来源再更新约定。普通项目无约定则人工核对。不可把数据规模改写成另一种实验划分。
+
+修订时用 check_form.py 当前稿 --previous 同类旧稿 分别核对申请稿和交底书。L6 核对编号缺失、重复。L7 根据公式主体对照重排前后，检查仍引用旧号的相同语境及紧邻公式的解释。重新编排须逐处复核正文、表格、图注和源稿，外部文献原编号保持不变。机器未命中不代表语义一致。按委托逐项核对权利要求文字、公式可编辑性、公开内容去向、实验表及结论，注明未验证项。

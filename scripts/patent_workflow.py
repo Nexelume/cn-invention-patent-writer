@@ -17,6 +17,7 @@ import patent_baseline as baseline
 import patent_checks as checks
 import patent_delta as delta
 import patent_gate as gate
+import patent_six as six
 import patent_ledger as ledger
 
 SCOPES = ("claims", "specification", "abstract", "all")
@@ -69,6 +70,10 @@ def inventory(path):
 
 def bindings(args):
     selected = {"draft": args.draft, "base": args.base, "terms": args.terms}
+    counts=check_form.layers.count_file(args.draft)
+    if counts:selected["count_policy"]=counts
+    if getattr(args,"review_file",None):
+        selected["review_file"]=args.review_file
     selected.update({f"evidence_{i}": f for i, f in enumerate(args.evidence, 1)})
     return {k: inventory(p) for k, p in selected.items() if p is not None}
 
@@ -231,6 +236,15 @@ def scan(args):
         elif r["status"] == "manual" and r["kind"] != "manual":
             warnings.append(f"{r['decision_id']} {r['detail']}")
     form = form_findings(draft, args.terms)
+    disclosure_checks = six.disclosures(args,form,blockers)
+    # Check original numbering before control text is flattened by the workflow.
+    for scope, text in draft.items():
+        if scope not in ("specification","all"):continue
+        report=check_form.Report()
+        check_form.layers.audit(text,report,args.draft,before.get(scope) if args.base else None)
+        for status,key,detail,_ in report.rows:
+            if status=="WARN" and not any(r["item"]==key and r["detail"]==detail for r in form):
+                form.append(dict(scope=scope,status=status,item=key,detail=detail))
     for f in form:
         if f["status"] == "FAIL":
             blockers.append(f"{f['scope']} {f['item']} {f['detail']}")
@@ -252,9 +266,7 @@ def scan(args):
     for n, warning in enumerate(warnings, 1):
         items.append({"id": f"input-check-{n}", "allow_na": False,
                       "prompt": "请核对原件并给出定位，未能核实时保留未决状态。" + warning})
-    if any(f["status"] != "FAIL" for f in form):
-        items.append({"id": "form-check", "allow_na": False, "prompt":
-                      "核对 form 中各警告和未查项，交代实际检查范围、处理依据及限制。"})
+    six.extend(args,draft,changes,form,disclosure_checks,items)
     for n, file in enumerate(args.evidence, 1):
         items.append({"id": f"evidence-file.{n}", "allow_na": False, "prompt":
                       f"证据 {n}「{file.name}」支持或限制哪些具体表述？对照来源位置、方案版本、数值及方向。"})
@@ -265,7 +277,7 @@ def scan(args):
         raise ValueError("扫描期间候选基准版本或工作稿发生变化，请重新运行")
     payload = dict(project=project, mandate=mandate, materials=initial,
                    version=program_version(), changes=changes, regressions=rules,
-                   warnings=warnings, form=form, items=items, blockers=blockers)
+                   warnings=warnings, form=form, disclosure_checks=disclosure_checks, items=items, blockers=blockers)
     if version_info:
         payload["baseline"] = version_info
     return {**payload, "fingerprint": digest(payload), "status": "blocked" if blockers else "pending",
@@ -358,6 +370,8 @@ def parser():
             sub.add_argument("--base", type=Path)
             sub.add_argument("--terms", type=Path, help="术语表 TSV 或 CSV")
             sub.add_argument("--evidence", type=Path, action="append", default=[], help="绑定证据文件，可重复")
+            sub.add_argument("--disclosure-layout",choices=("standard","review","custom"),help="交底书默认九章。另定模板、局改需注明委托依据")
+            sub.add_argument("--review-file",type=Path,help="与交底书绑定的内部例外记录")
             sub.add_argument("--allow-section", choices=SCOPES, action="append", default=[])
             sub.add_argument("--mandate", default="", help="本轮范围、需保留内容及依据")
             sub.add_argument("--out", type=Path, help="新建 JSON 文件，不覆盖已有文件")

@@ -179,16 +179,36 @@ class WorkflowTests(unittest.TestCase):
             ("change.1", "两稿实施例一第1句", "仅将介词“把”改为“将”，不改变推板的运动方向。"),
             ("scope-check", "基准稿与修订稿的实施例一", "修订仅涉及送纸句的措辞，未改动独立项和摘要。"),
             ("history-check", "甲项目初始记录共0条", "新项目没有已确认的历史决定，本轮仅核对这两份合稿。"),
-            ("form-check", "合稿权利要求1及摘要", "本例无独立术语表，逐处对照推板和纸盒的命名，均一致。"),
+            ("six.form.1", "合稿权利要求1及摘要", "本例无独立术语表，逐处对照推板和纸盒的命名，均一致。"),
+        ('six.form.2', '合稿权项1和实施例一', '推板与导轨配合定位纸张，纸张位置受机械接触约束。'),
+        ('six.form.3', '合稿权项1和实施例一', '推板与导轨配合定位纸张，未见额外驱动电路。'),
+        ('six.form.4', '合稿权项1和实施例一', '推板与导轨配合定位纸张，摘要中未增加新的机构。'),
+        ('six.layers.reverse', '合稿权项1和实施例一', '推板与导轨配合定位纸张，交付稿与样例动作主体一致。'),
+        ('six.support.1.1', '合稿权项1和实施例一', '推板与导轨配合定位纸张，装置用途限定在送纸工序。'),
+        ('six.support.1.2', '合稿权项1和实施例一', '推板与导轨配合定位纸张，机械接触限定了送纸路径。'),
+        ('six.ladder.1', '合稿权项1和实施例一', '推板与导轨配合定位纸张，独立项未引用其他权项。'),
+        ('six.recheck.1', '合稿权项1和实施例一', '推板与导轨配合定位纸张，修改说明未改变限位方向。'),
+        ('six.recheck.support', '合稿权项1和实施例一', '推板与导轨配合定位纸张，说明书仍有定位机构的依据。'),
         ]
         answers = [dict(id=k, verdict="na" if k in ("formula", "visuals") else "pass",
                         evidence=e, finding=f) for k, e, f in rows]
+        # Synthetic paper-feeder fixture only. Exact audit IDs are asserted separately.
+        fields = dict(locator="权利要求1的机构名称", inspection="逐字核对实施例一的配合关系", action="保留原稿对纸张限位的表述",
+            facts="仅有机械定位描述，无实测精度",invention="通过约束运动路径减少偏移",model="活动件受力移动并接触纸张",rights="保留两部件之间的配合关系",
+            support="实施例一给出推板与导轨配合动作",disclosure="送纸动作可按该实例执行",delivery="仅对本例合稿的机械名称作比对",
+            feature="送纸时推板与导轨配合完成限位",example="实施例一以纸张为作用对象",step="先接触纸张再完成定位",effect="限制了送纸时的横向偏移",
+            inherited="权项一独立，无引用项",difference="限定了活动件与限位件的配合",fallback="本例仅给出一种送纸机构，未列退守项",
+            links="权项一的定位件在实施例一仍有记载",result="修改后没有增加新的定位方向")
+        for entry in answers:
+            if entry["id"].startswith("six."):
+                keys=next(q for q in report["items"] if q["id"]==entry["id"]).get("review_fields",{}).get("audit",{})
+                if keys:entry["audit"]={field:fields[field] for field in keys}
         answers[0]["reading"] = dict(mode="self", problem="纸张偏移时难以进入纸盒",
             choice="导轨限定推板方向，单独使用导轨没有推力", effect="实施例一中推板沿导轨将纸张推入纸盒",
             match="同一上下文自查，推纸路径一致，未说明提速效果。")
         answers[4]["scope_review"] = dict(core="导轨限定推板运动，去掉推板失去送纸力",
             alternative="替换推板为滚轮仍能送纸，但权1写有推板", support="实施例一仅给出推板沿导轨的配合",
-            choice="无滚轮分支依据，保留推板，本次不判断创造性")
+            prior_art="未检索导轨与推板组合，删后区别待核", choice="无滚轮分支依据，保留推板，本次不判断创造性")
         self.assertCountEqual([r[0] for r in rows], [item["id"] for item in report["items"]])
         self.verify(report, answers)
         for key, bad in [("漏审", answers[1:]), ("重复", answers + answers[:1]),
