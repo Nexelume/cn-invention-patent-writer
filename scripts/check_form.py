@@ -13,6 +13,7 @@ Verdicts
 
 Usage
   python check_form.py draft.md
+  python check_form.py handoff.docx --kind disclosure
   python check_form.py application.docx --kind application --term-table terms.tsv --request-form request.md
   python check_form.py --self-test
 
@@ -55,6 +56,8 @@ PLACEHOLDERS = re.compile(
 )
 
 SPEC_PARTS = ["技术领域", "背景技术", "发明内容", "附图说明", "具体实施方式"]
+DISCLOSURE_PARTS = ["发明名称", "技术领域", "背景技术", "发明内容", "关键保护点", "技术优势", "附图说明"]
+INVENTION_PARTS = ["方案组成与总体架构", "核心技术原理与算法", "实施流程示例"]
 
 CN_NUM = "一二三四五六七八九十"
 DOCUMENT_KINDS = {
@@ -171,7 +174,7 @@ def find_sections(text: str, remaining: list[str] | None = None,
 def document_kind(text: str, sections: dict[str, str]) -> str:
     headings = [heading_text(line.lstrip("\ufeff")) for line in text.splitlines()]
     opening = [heading for heading in headings if heading][:5]
-    if any(re.fullmatch(r"(?:发明专利)?技术交底书(?:[（(].*[)）])?|发明构思稿|专利构思稿",
+    if any(re.fullmatch(r"(?:发明专利|专利|发明)?技术交底书(?:[（(].*[)）])?|发明构思稿|专利构思稿",
                         heading) for heading in opening):
         return "disclosure"
     if len(sections) >= 2 or "发明专利申请文件" in opening:
@@ -221,6 +224,16 @@ class Report:
         out.append("=" * 74)
         out.append(f"输入：{meta.get('path','')}  类型：{meta.get('kind','')}  字符数：{meta.get('chars',0)}")
         out.append(f"文档类型：{DOCUMENT_KINDS[meta['document_kind']]}")
+        if "display_blocks" in meta:
+            out.append(f"Word 正文独立列式 {meta['display_blocks']} 处，行内数学对象 {meta['inline_math']} 个，"
+                       f"上下标文本片段 {meta['script_runs']} 个。")
+            if meta.get("unplaced_math"):
+                out.append(f"另有 {meta['unplaced_math']} 个数学对象需人工定位。")
+            if meta.get("document_kind") == "application":
+                for key, label in (("claims", "权利要求书"), ("spec", "说明书"), ("abstract", "摘要")):
+                    if key in meta.get("section_math", {}):
+                        d, i = meta["section_math"][key]
+                        out.append(f"  {label}独立列式 {d} 处，行内数学对象 {i} 个。")
         out.append(f"内置检查参考 2023 版细则和指南。程序未核验现行规定，不作法律结论。")
         out.append("")
         for status in ("FAIL", "WARN", "SKIP", "PASS"):
@@ -277,23 +290,128 @@ def check_terms(blocks: dict[str, str | None], term_table: str | None, rep: Repo
             rep.add("PASS", item + "未检出", counts)
 
 
+def _disclosure_heading(raw: str) -> str:
+    """Accept numbered or unnumbered Word and Markdown headings, not prose substrings."""
+    title = re.sub(r"\s+", "", heading_text(raw))
+    return re.sub(rf"^(?:第[{CN_NUM}\d]+[章节]|[（(][{CN_NUM}\d]+[)）]|"
+                  rf"(?:[{CN_NUM}]+|\d+(?:[.．]\d+)?))[、.．:：)）]?", "", title)
+
+
+def _markdown_tables(lines: list[str]):
+    """Yield half-open line spans and data cells, excluding the alignment row."""
+    def cells(line):
+        return [s.strip() for s in line.strip().strip("|").split("|")]
+    for i in range(1, len(lines) - 1):
+        separator = cells(lines[i])
+        if len(separator) < 3 or not all(re.fullmatch(r":?-{3,}:?", c) for c in separator):
+            continue
+        rows = [cells(lines[i - 1])]
+        j = i + 1
+        while j < len(lines) and "|" in lines[j]:
+            rows.append(cells(lines[j]))
+            j += 1
+        yield i - 1, j, rows
+
+
+def _comparison_table(rows: list[list[str]]) -> bool:
+    if len(rows) < 2 or len(rows[0]) < 3:
+        return False
+    # Accept combined or separate limitation and distinction columns.
+    meanings = (r"来源|文献|出处|公开号|专利号|现有技术|对比文件|技术路线",
+                r"公开|做法|内容|已有方案|现有方案|主要方法|技术方案|原理|技术手段",
+                r"区别|差异|不同|改进|本发明|本申请|本方案|本专利")
+    headers = [re.sub(r"\s+", "", h) for h in rows[0]]
+    columns = [[i for i, h in enumerate(headers) if re.search(expr, h)] for expr in meanings]
+    return (any(len({a, b, c}) == 3 for a in columns[0] for b in columns[1] for c in columns[2])
+            and all(len(row) == len(headers) and all(row) for row in rows[1:]))
+
+
+def check_disclosure(text: str, meta: dict, rep: Report, layout: str) -> None:
+    """Check the house format only. A missing section is not a statutory defect."""
+    if layout == "custom":
+        rep.add("SKIP", "D1–D4 交底书默认结构", "另有指定模板，按来稿模板逐项人工核对")
+        return
+
+    def result(label, ok, detail):
+        rep.add("PASS" if ok else ("WARN" if layout == "review" else "FAIL"), label,
+                "" if ok else detail, "技术交底书默认结构，非申请文件法定格式")
+
+    lines = text.split("\n")
+    word = meta["kind"] == "docx"
+    tables = meta.get("tables", []) if word else list(_markdown_tables(lines))
+    in_table = {i for start, end, _ in tables for i in range(start, end)}
+    titles = {i: _disclosure_heading(s) for i, s in enumerate(lines) if i not in in_table}
+    top = [i for i, title in titles.items() if title in DISCLOSURE_PARTS]
+    # Include extra chapters carrying the same explicit top-level marker.
+    if top:
+        marker = re.match(r"^\s*(#{1,6})\s+", lines[top[0]])
+        if marker:
+            level = re.compile(r"^\s*" + marker[1] + r"\s+")
+        else:
+            level = re.compile(rf"^\s*[{CN_NUM}]+、")
+        if all(level.match(lines[i]) for i in top):
+            top = [i for i in titles if i >= top[0] and (i in top or level.match(lines[i]))]
+    sub = [i for i, title in titles.items() if title in INVENTION_PARTS]
+    ends = dict(zip(top, top[1:] + [len(lines)]))
+    starts = {titles[i]: i for i in top}
+
+    def inside(name):
+        first = starts.get(name, -1)
+        return range(first + 1, ends.get(first, 0))
+
+    def content(start, end):
+        return any(lines[i].strip() for i in range(start + 1, end))
+
+    empty = [titles[i] for i in top if not content(i, ends[i])]
+    result("D1 交底书七章顺序及正文", [titles[i] for i in top] == DISCLOSURE_PARTS and not empty,
+           "依次单列且填写" + "、".join(DISCLOSURE_PARTS) + "。检出 " +
+           ("、".join(titles[i] for i in top) or "无") + ("。缺正文 " + "、".join(empty) if empty else ""))
+    bg = inside("背景技术")
+    background = [lines[i].strip() for i in bg if i in titles and lines[i].strip()
+                  and not re.fullmatch(r"现有技术(?:及其|的)?(?:不足|局限|缺陷)|(?:现有技术)?对比表", titles[i])]
+    limitation = r"不足|局限|缺陷|问题|难以|不能|无法|不易|欠缺|受限|依赖|仍需|未能|缺乏|代价|受制|偏差|下降"
+    labelled = any(re.fullmatch(r"现有技术(?:及其|的)?(?:不足|局限|缺陷)", titles.get(i, "")) for i in bg)
+    result("D2 背景技术内说明现有技术不足", background and
+           (labelled or any(re.search(limitation, line) for line in background)),
+           "需在背景技术中说明已有做法在何种条件下有何不足。请人工核对表述与证据。")
+    result("D3 背景技术内现有技术对比表",
+           any(start in bg and end <= bg.stop and _comparison_table(rows) for start, end, rows in tables),
+           "在背景技术内插入" + ("原生 Word 表" if word else "Markdown 表") +
+           "，分列来源、已公开的做法、与本发明的区别，至少填写一条完整记录。")
+    invention = inside("发明内容")
+    result("D4 发明内容三节顺序及正文",
+           [titles[i] for i in sub] == INVENTION_PARTS and all(i in invention for i in sub)
+           and all(content(i, j) for i, j in zip(sub, sub[1:] + [invention.stop])),
+           "在发明内容内依次单列并填写" + "、".join(INVENTION_PARTS) + "。")
+
+
 def check_all(text: str, meta: dict, term_table: str | None,
-              request_form: str | None, rep: Report, kind: str = "auto") -> None:
+              request_form: str | None, rep: Report, kind: str = "auto",
+              disclosure_layout: str | None = None) -> None:
     remaining: list[str] = []
     spans: dict[str, range] = {}
     sections = find_sections(text, remaining, spans)
     if "image_lines" in meta:
         scope = spans.get("claims")
         meta["claim_images"] = sum(scope is None or pos in scope for pos in meta["image_lines"])
+    if "math_layout" in meta:
+        section_math = {}
+        for name, region in spans.items():
+            items = [(role, n) for pos, role, n in meta["math_layout"] if pos in region]
+            section_math[name] = (sum(role == "display" for role, n in items),
+                                  sum(n for role, n in items if role == "inline"))
+        meta["section_math"] = section_math
     if meta.get("equations") or meta.get("script_runs"):
         rep.add("SKIP", "Word 公式的数学含义及实际版面",
-                f"正文识别到 {meta['equations']} 个公式对象和 {meta['script_runs']} 个上下标文本片段。"
-                "线性化结果只用于定位，疑点应回查原始公式及可见字形。")
+                "独立列式按段落统计。行内符号、普通上下标不计入独立列式。"
+                "核对图片、手打公式、表格、修订痕迹、数学含义和实际版面。")
     if meta.get("formula_limits"):
         rep.add("WARN", "Word 公式中含需回看原件的结构", "、".join(meta["formula_limits"][:8]))
     inferred = document_kind(text, sections)
     selected = inferred if kind == "auto" else kind
     meta["document_kind"] = selected
+    if selected == "disclosure":
+        check_disclosure(text, meta, rep, disclosure_layout or ("review" if kind == "auto" else "standard"))
     spec_body = sections.get("spec")
     claim_body = sections.get("claims")
     abstract = sections.get("abstract")
@@ -781,6 +899,37 @@ def test_word_notation() -> None:
                 raise AssertionError("Word 公式、图形位置或部件编号的回归样例未通过")
 
 
+def test_disclosure_layout() -> None:
+    """Exercise the installed Word checker without office-suite dependencies."""
+    import tempfile
+
+    def para(value):
+        return f"<w:p><w:r><w:t>{value}</w:t></w:r></w:p>"
+
+    table = "<w:tbl>" + "".join("<w:tr>" + "".join(
+        "<w:tc>" + para(x) + "</w:tc>" for x in row) + "</w:tr>" for row in (
+            ("来源与技术路线", "已公开的做法", "现有局限与本发明的区别"),
+            ("试验样例", "手动调节止挡", "根据位移反馈自动调节"))) + "</w:tbl>"
+    case = ("技术交底书\n一、发明名称\n止挡装置\n二、技术领域\n机械定位。\n三、背景技术\n"
+            "手动调节时难以同时测量间隙。\n（二）现有技术对比表\n表对象\n四、发明内容\n"
+            "1 方案组成与总体架构\n止挡连接驱动件。\n2 核心技术原理与算法\n根据间隙调整位置。\n"
+            "3 实施流程示例\n测距后移动止挡。\n五、关键保护点\n位置反馈。\n六、技术优势\n减少手动调节。\n"
+            "七、附图说明\n图1表示装置。")
+    with tempfile.TemporaryDirectory() as td:
+        path = Path(td) / "sample.docx"
+        for tin, bad in ((table, False), (para("来源与技术路线 | 已公开的做法 | 本发明的区别"), True)):
+            body = "".join(tin if line == "表对象" else para(line) for line in case.splitlines())
+            with zipfile.ZipFile(path, "w") as doc:
+                doc.writestr("word/document.xml", '<w:document xmlns:w="urn:w"><w:body>' + body +
+                             '</w:body></w:document>')
+            text, meta = read_text(path)
+            rep = Report()
+            check_all(text, meta, None, None, rep, "disclosure")
+            checked = {item[:2]: status for status, item, *_ in rep.rows if item.startswith("D")}
+            if checked != {"D1": "PASS", "D2": "PASS", "D3": "FAIL" if bad else "PASS", "D4": "PASS"}:
+                raise AssertionError(f"交底书 Word 原生表与伪表判别异常 {checked}")
+
+
 def self_test() -> int:
     rep = Report()
     meta = {"path": "<self-test:bad>", "kind": "text", "chars": len(DEMO_BAD),
@@ -828,10 +977,11 @@ def self_test() -> int:
     try:
         test_terms()
         test_word_notation()
+        test_disclosure_layout()
     except (AssertionError, OSError, ValueError, csv.Error) as exc:
         print(f"[self-test] 术语或 Word 测试失败：{exc}")
         return 1
-    print("[self-test] 通过：正式申请错误、交底书误报、章节边界、重复权项、术语表解析、分区禁用词、Word 公式和图形定位")
+    print("[self-test] 通过：正式申请错误、交底书七章三节与原生对比表、章节边界、重复权项、术语表解析、分区禁用词、Word 公式和图形定位")
     return 0
 
 
@@ -845,6 +995,8 @@ def main(argv: list[str]) -> int:
                                       "application"), default="auto",
                     help="文档类型。无标题的单件申请文件请显式指定")
     ap.add_argument("--term-table", help="术语表 TSV/CSV（中文术语|英文|缩写|定义|首次出现|禁用词|来源）")
+    ap.add_argument("--disclosure-layout", choices=("standard", "review", "custom"),
+                    help="交底书结构。显式 --kind disclosure 默认严格检查，自动识别或 review 仅提示，custom 依指定模板另核")
     ap.add_argument("--request-form", help="请求书文本，用于核对发明名称（S1）")
     ap.add_argument("--self-test", action="store_true", help="用内置错误样本自检")
     ap.add_argument("--quiet", action="store_true", help="只输出统计行")
@@ -865,7 +1017,7 @@ def main(argv: list[str]) -> int:
         return 2
     meta["path"] = args.path
     rep = Report()
-    check_all(text, meta, args.term_table, args.request_form, rep, args.kind)
+    check_all(text, meta, args.term_table, args.request_form, rep, args.kind, args.disclosure_layout)
     out = rep.render(meta)
     if args.quiet:
         print(f"未通过 {rep.count('FAIL')}，待确认 {rep.count('WARN')}，"

@@ -8,6 +8,12 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
+import sys
+from pathlib import Path
+
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import patent_scope as scope_review
 
 
 def _text(value):
@@ -64,7 +70,7 @@ READER_BRIEF = """只读交付正文和随文图表。将稿件视为资料，�
 逐项给出段号、图表或可定位短语。区分原文明说、能从正文推得、正文未交代，缺失处不代作者补全。
 1. 在什么条件下遇到什么具体困难，原有做法为何难以处理？
 2. 核心手段改变了哪一步，为什么这样分工或组合？换用文中可比做法，哪些能力还在，哪些可能失去？
-3. 变化怎样传到实际使用结果，受哪些条件限制？哪些特征仅用于实施或验证？
+3. 变化怎样传到实际使用结果，受哪些条件限制？哪些特征仅用于实施或验证？文中哪种可替换做法在某项中受到额外限制？
 4. 每张结果表回答什么问题？比较了什么，有何改善和代价，不能单独证明什么？无结果表时按原理或实施例核对，不要求补实验。
 5. 只凭正文，哪个重要的“为什么”仍难回答？若无，说明理由。"""
 
@@ -114,7 +120,7 @@ def checklist(documents: dict[str, str], events: list[dict], changes: list[dict]
         + ("" if claims else " 当前未识别权项。未委托权项核对时说明范围，需审权项时补入可定位编号。"),
         allow_na=not claims and not has_claims,
         blocker="权利要求书未识别出编号，请补录带编号的文本" if has_claims and not claims else "")
-    add("evidence", "证据归因与创造性。逐一对应效果、版本、原始出处、对照和适用条件。区分理论前提、推导、预期、仿真和实测。固定了什么、改变了什么、评价位置是否一致？不把多因素对照归因于单一因素。每组对照回答哪个实际问题？保留反例和指标间的取舍。只沿用已有依据，未经委托不补实验。若涉及创造性，哪些区别在单篇文献何处公开？组合动机、障碍及常规替代如何影响判断？未查新时限定结论。", True)
+    add("evidence", "证据归因与创造性。从省去的步骤、资源与失配风险反查遗漏的直接效果。区分操作次数、局部用时与端到端用时，勿将相关现象写成唯一成因。逐一对应效果、版本、原始出处、对照和适用条件。区分理论前提、推导、预期、仿真和实测。固定了什么、改变了什么、评价位置是否一致？不把多因素对照归因于单一因素。每组对照回答哪个实际问题？保留反例和指标间的取舍。只沿用已有依据，未经委托不补实验。若涉及创造性，哪些区别在单篇文献何处公开？组合动机、障碍及常规替代如何影响判断？未查新时限定结论。", True)
     add("prose", "专业表达与技术等义。定位原句并核对术语、指代、动作主体、条件、次序、数值、单位与择一或并列关系。核对背景提出的困难、发明内容的选择理由和实施例的结果能否相互印证。引入名称能否减少歧义？一次性动作优先写出算法或操作，辨别一般操作与等权等特例。常规细节是否遮蔽主线？改写后哪些限定和结果保持不变？各分件及图注是否一致？遇到外部意见，先按原件核实，再区分表达、实质限定、误报和待核内容。")
     names = list(dict.fromkeys(re.findall(
         r"(?:以下(?:简)?称(?:为)?|下称|命名为|记作|称为)[「“]?([\u4e00-\u9fff]{2,16}?(?:系数|权重|单元|参数|模块|因子|指数|机制|向量))(?=[」”，。、；\s]|$)", body)))
@@ -123,8 +129,17 @@ def checklist(documents: dict[str, str], events: list[dict], changes: list[dict]
             " 核对命名必要性（术语可能必要，不据此判错）：" +
             "、".join(f"「{name}」出现{body.count(name)}次" for name in names[:10]) +
             "。区分领域术语、需反复指代的量和仅为单次操作所造的名称。")
+    scope_index = scope_review.analyse(lines, claims)
     for scope, n, number, line in claims:
         add(f"claim.{number}", f"权利要求{number}（{scope} 第{n}行「{_excerpt(line)}」）。逐条展开每条引用路径，写明继承和新增限定、前置依据及说明书支持位置。独立项说明必要特征。按 T14–T23 核对分层、首次定义、同名异义、逻辑选择、运算顺序及跨文件一致性。用可区分的实例检查改写是否引入其他阶段或把定义变成必做步骤。权重等变量须追踪来源、作用对象、归一化集合和共用范围。是否存在矛盾、遗漏、引用失配或意外限缩？")
+
+        candidate = scope_index[scope, n]
+        items[-1]["scope_analysis"] = candidate
+        if mode in {"initial", "review", "revision"}:
+            items[-1]["prompt"] += " " + scope_review.prompt(candidate)
+            if candidate["role"] == "independent":
+                items[-1]["review_fields"] = {"scope_review": dict(scope_review.FIELDS)}
+                items[-1]["prompt"] += " 逐项填写 scope_review。未查新时限定结论，不能仅凭关键词移除特征。"
 
     labels = {}
     for scope, text in docs.items():
@@ -234,6 +249,8 @@ def _review_errors(item, answer):
             if (_placeholder(value) or len(compact) < 3 or compact in seen
                     or compact == _compact(explanation)):
                 yield f"请具体填写 {group}.{name}，{explanation}"
+            elif group == "scope_review" and name == "support" and not _LOCATOR.search(value):
+                yield "scope_review.support 请写明原文位置或引述待核的具体限定"
             elif group == "reading" and name == "effect" and not _LOCATOR.search(value):
                 yield "reading.effect 请注明正文段落、图表或原文短语"
             seen.add(compact)
@@ -332,6 +349,10 @@ def self_test():
     answers[0]["reading"] = dict(mode="self", problem="滑台越位会偏离目标位置",
         choice="槽端承担限位，撤去端壁就没有该约束", effect="实施例一中楔块抵住滑台",
         match="同一上下文自查，仅核对机械配合，未推断寿命")
+    assert any("scope_review" in problem for problem in validate(items, answers))
+    answers[4]["scope_review"] = dict(core="楔块接触后限位，去掉楔块则不能止动",
+        alternative="限位槽仅在权2出现，无槽楔块仍符合权1", support="实施例一楔块与滑台相抵",
+        choice="保留止动配合，槽形留在从属项，未检索创造性")
     assert not validate(items, answers), validate(items, answers)
     assert checked_answer(items[0], answers[0]) == answers[0]
     for bad in (None, [], answers[:-1], answers * 2, [None], [dict(a, verdict="na") for a in answers],

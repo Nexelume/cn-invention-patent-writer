@@ -168,12 +168,62 @@ def _impacts(children, calls, changed):
     return inherited, invoked
 
 
+def _parents(children):
+    parents = defaultdict(set)
+    for parent, numbers in children.items():
+        for number in numbers:
+            parents[number].add(parent)
+    return parents
+
+
+def _inherited_text(number, claims, parents):
+    """Return the single chain's texts, ignoring claim renumbering only.
+
+    Stop on a fork, missing parent or cycle. Treating a set of possible
+    parents as one cumulative list would create spurious obligations.
+    """
+    seen, chain = {number}, {}
+    while parents.get(number):
+        if len(parents[number]) != 1:
+            return None
+        number = next(iter(parents[number]))
+        if number in seen or number not in claims:
+            return None
+        seen.add(number)
+        body = _compact(claims[number].body)
+        lead = _DEPEND.match(body)
+        ref = _REF.match(body, lead.end()) if lead else None
+        chain[body[ref.end():] if ref else body] = number
+    return chain
+
+
+def _changed_inheritance(x, y, previous, current, parents_a, parents_b):
+    if not (x and y and x.kind == y.kind == "claim"):
+        return
+    a, b = parents_a.get(x.number), parents_b.get(y.number)
+    if not a or not b or a == b:
+        return
+    old = _inherited_text(x.number, previous, parents_a)
+    new = _inherited_text(y.number, current, parents_b)
+    if old is None or new is None:
+        yield "引用链有分支或不完整，逐条核对继承条件，不合并择一引用"
+        return
+    for label, source, other in (("新稿新增", new, old), ("新稿移除", old, new)):
+        numbers = [str(n) for body, n in source.items() if body not in other]
+        if numbers:
+            refs = "、".join(numbers[:4]) + ("等" if len(numbers) > 4 else "")
+            yield f"{label}继承限定涉及权利要求{refs}，核对是否意外绑定或丢失实施条件"
+
+
 _OPTIONAL = re.compile(r"(?<![不仅只])(?:可选(?:地)?|优选(?:地)?|还可(?:以)?|可以|能够选择|任选|"
                        r"可(?=采用|包括|设|选|通过|使用|添加|增加|进行|进一步|为|由|省略|执行|计算|更新))")
 _MUST = re.compile(r"不可缺少|(?<![不无非])(?:必须|必需|必要|应当|(?<![必需])须|仅能|只能|仅可|只可|需要|"
                    r"应(?=采用|包括|设|使用|进行|为|执行|计算|更新))")
-_FLOW = re.compile(r"(?:由.{1,32}?(?:到|向|至)|从.{1,32}?(?:到|向|至)|向|传至|送至|发送给|写入|读取|输入|输出|接收|发送|传输|"
-                   r"传递|流向|反馈|传给|返回|上传|下载|供给|导入|导出|传入|传出|->|→|←|⇒|↔)")
+# The character 向 inside 方向, 径向 or 向量 does not indicate a transfer.
+_FLOW = re.compile(r"(?:[由从][^，,；;。]{1,32}?(?:(?<!得)到|至(?!少|多))|"
+                   r"(?<![方径轴横纵切法正反斜单双多各周取趋朝指走导偏侧定])向(?!量|性|心)|"
+                   r"传至|送至|发送给|写入|读取|输入|输出|接收|发送|传输|"
+                   r"传递(?!函数)|流向(?!量)|反馈|传给|返回|上传|下载|供给|导入|导出|传入|传出|->|→|←|⇒|↔)")
 _STEP = re.compile(r"先|然后|随后|再|接着|最后|之后|之前|依次|先后|同时|并行|串行|顺序|步骤|[ＳS]\d+")
 _ACTION = re.compile(r"包括|包含|设置|连接|固定|耦合|安装|设有|配置|采用|使用|通过|执行|生成|"
                      r"计算|获取|采集|检测|处理|确定|控制|调整|调节|驱动|校准|校正|过滤|"
@@ -185,7 +235,7 @@ _FORM = re.compile(r"\$|\\(?:\(|\[|frac|sum|sqrt|begin|mathbf|mathrm|alpha|beta|
 _RULES = [
     ("条件或边界变化", r"仅当|当|若|如果|否则|除非|只要|满足|前提|条件|情况下|时(?=[，,。])|"
                   r"之内|范围|阈值|至少|至多|以上|以下|不超过|超过|不低于|不小于|大于|小于|等于|高于|低于|[><≤≥＜＞]"),
-    ("否定或排除变化", r"不得|无需|禁止|不|未|无|非|排除|除外|免于|删去"),
+    ("否定或排除变化", r"不得|无需|禁止|不|未|无|并非|非(?!线性|恒定|均匀|对称)|排除|除外|免于|删去"),
     ("并列或择一关系变化", r"和/或|或者|以及|或|及|和|与|并且|且|任一|任意一|之一|分别|共同|组合"),
     ("数值或单位变化", r"[+＋−-]?\d+(?:[.．]\d+)?(?:[eE][+-]?\d+)?(?:[%％‰℃℉°μµΩ·/²³A-Za-z]+|"
                    r"毫秒|秒|分钟|小时|千克|克|毫米|厘米|米|升|度|倍|次|个|层|份)?|"
@@ -231,6 +281,47 @@ _BASIS = re.compile(r"(?:固定|保持|仅改变|仅更换|仅调整|相同的?|
                     r"|(?:逐|按)(?:场景|样本|频点|位置|工况|房间)|(?:总体|加权|算术)平均")
 
 
+# Illustrative cues across domains, never a list of mandatory or dispensable
+# features. Compare only independent claims and only non-example clauses.
+_IMPLEMENTATION = re.compile(
+    r"(?:(?:非?恒定|分段)(?:径向)?|径向)激活|(?:高斯误差线性单元|整流线性单元|ReLU|GELU|Softplus)|"
+    r"(?:卷积|循环|全连接|图卷积)(?:神经网络|层)|(?:乔列斯基|Cholesky|LU|QR)分解|"
+    r"(?:预条件)?共轭梯度法|(?:电容式|电阻式|压电式|光电式)传感器|"
+    r"(?:步进|伺服)电机|气缸|液压缸|螺栓连接|激光焊接|热压成型", re.I)
+_SETTING = re.compile(r"(?:多个|多种|不同(?:的)?|至少(?:两|2)个|跨|多)(?:声学|训练|应用|工作|测试)?"
+                      r"(场景|环境|工况|房间|车间|厂房|车厢|舱室|场地)")
+_EXAMPLE = re.compile(r"例如|譬如|比如|示例|举例|可选|优选|任选|不限于|不要求|无需|不必|"
+                      r"不采用|不使用|未采用|未使用|不包括|除外|或")
+
+
+def _implementation_cues(text):
+    details, settings = set(), set()
+    for clause in re.split(r"[，,。；;！？]", text):
+        if _EXAMPLE.search(clause) or _OPTIONAL.search(clause):
+            continue
+        details.update(m[0].lower() for m in _IMPLEMENTATION.finditer(clause))
+        settings.update(_SETTING.findall(clause))
+    return details, settings
+
+
+def _implementation_changes(a, b):
+    if _DEPEND.match(a) or _DEPEND.match(b):
+        return
+    old, before = _implementation_cues(a)
+    new, after = _implementation_cues(b)
+    if new - old:
+        cue = "、".join(sorted(new - old)[:3])
+        yield f"独立项新增或替换具体实现（{cue}），核对必要性及是否排除替代方案"
+    if old - new:
+        cue = "、".join(sorted(old - new)[:3])
+        yield f"独立项移除或替换具体实现（{cue}），核对说明书支持和区别特征"
+    generic = {"场景", "工况", "环境"}
+    if (before - after) & generic and (after - before) - generic:
+        yield "多场景条件具体化为多处场所，核对是否排除同一场所的不同工况"
+    if (after - before) & generic and (before - after) - generic:
+        yield "多处场所概括为多场景，核对同一场所多工况的公开依据"
+
+
 def _potential_recomputation(before, after):
     """Look for the *defined quantity* being evaluated afresh at every step."""
     if not _REPEAT.search(after) or not _RECOMPUTE.search(after):
@@ -273,6 +364,7 @@ def _semantic_prompts(a, b, claim):
             and not asserted(verified, a) and asserted(verified, b)):
         yield "由机理解释或预期改为验证结论，核对原始证据与归因条件"
     if claim:
+        yield from _implementation_changes(a, b)
         # A call in the middle is not automatically a dependency.
         start_a, start_b = bool(_DEPEND.match(a)), bool(_DEPEND.match(b))
         if start_a != start_b:
@@ -391,6 +483,7 @@ def compare(before: dict[str, str], after: dict[str, str]) -> list[dict]:
         changed = {t.number for x, y, _ in changes for t in (x, y) if t and t.kind == "claim"}
         previous, graph_a, calls_a = _dependencies(left)
         current, graph_b, calls_b = _dependencies(right)
+        parents_a, parents_b = _parents(graph_a), _parents(graph_b)
         old_impact, old_calls = _impacts(graph_a, calls_a, changed)
         new_impact, new_calls = _impacts(graph_b, calls_b, changed)
         affected = old_impact.keys() | new_impact.keys() | old_calls.keys() | new_calls.keys()
@@ -398,6 +491,7 @@ def compare(before: dict[str, str], after: dict[str, str]) -> list[dict]:
             changes.append((previous.get(number), current.get(number), False))
         for x, y, moved in changes:
             tags = [] if x and y and x.raw == y.raw else _tags(x, y, moved)
+            tags[:0] = _changed_inheritance(x, y, previous, current, parents_a, parents_b)
             for label, kind, old_map, new_map in (
                 ("从属项继承影响待复核", "引用链", old_impact, new_impact),
                 ("跨主题引用影响待复核", "调用链", old_calls, new_calls),
@@ -427,6 +521,13 @@ def self_test():
     check("在测试集上误差下降。", "在训练集上误差下降。", "评价条件")
     check("实测误差降低。", "调整参数导致误差降低。", "因果判断")
     check("由甲向乙发送数据", "由乙向甲发送数据", "方向")
+    check("1. 一种驱动装置，采用驱动件。", "1. 一种驱动装置，采用气缸。", "替代方案")
+    check("1. 一种训练方法，用多个场景训练。", "1. 一种训练方法，用多个房间训练。", "同一场所")
+    a = "1. 一种控制方法，进行编码。\n2. 根据权利要求1所述的方法，采用卷积层。\n3. 根据权利要求1所述的方法，计算平均值。"
+    check(a, a.replace("1所述的方法，计算", "2所述的方法，计算"), "新增继承限定")
+    tags = compare({"claims": "1. 一种处理方法，采用激活函数。"},
+                   {"claims": "1. 一种处理方法，采用非恒定径向激活函数。"})[0]["tags"]
+    assert not any("流向" in t or "否定" in t for t in tags), tags
     check("若达到阈值，则关闭阀门", "关闭阀门", "条件")
     check("当冷却完成时，停机", "当加热完成时，停机", "条件")
     check("不添加树脂", "添加树脂", "否定")

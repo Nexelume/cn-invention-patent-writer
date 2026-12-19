@@ -248,6 +248,9 @@ class SupervisorTests(unittest.TestCase):
         rows[0]["reading"] = dict(mode="self", problem="折叠时纸片容易偏移",
             choice="挡块限位，只有挡块不能主动压紧", effect="实施例一中压板把纸片压紧在挡块上",
             match="同一上下文自查，动作主体一致，未引入额外效果。")
+        rows[4]["scope_review"] = dict(core="压板与挡块配合压紧纸片，移除压板不能主动压紧",
+            alternative="改为吸附定位失去挡块和压板配合，不符合本项", support="实施例一压板相对挡块移动",
+            choice="按已披露的压紧关系保留，未对外部文献作判断")
         data = dict(fingerprint=scan["fingerprint"], answers=rows)
         self.answers.write_text(json.dumps(data, ensure_ascii=False), encoding="utf8")
         return data
@@ -264,6 +267,7 @@ class SupervisorTests(unittest.TestCase):
         receipt = load(receipts[0])
         archived = load(receipts[0].parent / "answers.json")
         self.assertEqual(archived["answers"][0]["reading"], data["answers"][0]["reading"])
+        self.assertEqual(archived["answers"][4]["scope_review"], data["answers"][4]["scope_review"])
         template = load(self.work / "answers.template.json")
         self.assertEqual(set(template["answers"][0]["reading"]), set(data["answers"][0]["reading"]))
         self.assertEqual(receipt["fingerprint"], data["fingerprint"])

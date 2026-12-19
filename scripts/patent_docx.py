@@ -1,6 +1,7 @@
 """Read Word body text and notation for review, without rendering or editing the file."""
 from __future__ import annotations
 
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -77,6 +78,18 @@ def _math(el, limits):
     return "".join(_math(c, limits) for c in el)
 
 
+# One independent paragraph can contain several native objects plus an equation number.
+_EQ_LABEL = re.compile(
+    r"(?:式)?[（(【\[]([0-9一二三四五六七八九十甲乙丙丁戊己庚辛壬癸A-Za-z]+"
+    r"(?:[.\-．–][0-9A-Za-z]+)*)[）)】\]]"
+)
+
+
+def _only_equation_label(text):
+    plain = re.sub(r"\s+", "", text).strip("。，,；;.")
+    return not plain or bool(_EQ_LABEL.fullmatch(plain))
+
+
 def read_word(path):
     with zipfile.ZipFile(path) as z:
         names = z.namelist()
@@ -92,12 +105,16 @@ def read_word(path):
     if body is None or _tag(root) != "document":
         raise ValueError("缺少有效的 Word 正文结构")
     parts, images, limits = [], [], set()
+    tables = []
     revision = False
     line, equations, scripts = 0, 0, 0
+    paragraph_stack, math_layout = [], []
 
-    def add(value):
+    def add(value, *, math=False):
         nonlocal line
         if value:
+            if paragraph_stack and not math:
+                paragraph_stack[-1]["plain"].append(value)
             parts.append(value)
             line += value.count("\n")
 
@@ -115,7 +132,24 @@ def read_word(path):
             revision = True
         if key == "oMath" and el.tag[1:].partition("}")[0] in _MATH:
             equations += 1
-            add(_math(el, limits))
+            if paragraph_stack:
+                paragraph_stack[-1]["count"] += 1
+            else:
+                math_layout.append((line, "unplaced", 1))
+            add(_math(el, limits), math=True)
+            return
+        if key == "p":
+            # Use exactly the same chosen AlternateContent, line indices and
+            # revision policy as the text reader. Do not count oMathPara twice.
+            state = {"start": line, "plain": [], "count": 0}
+            paragraph_stack.append(state)
+            for child in el:
+                visit(child)
+            paragraph_stack.pop()
+            if state["count"]:
+                display = _only_equation_label("".join(state["plain"]))
+                math_layout.append((state["start"], "display" if display else "inline", state["count"]))
+            add("\n")
             return
         if key == "r":
             mark = {"subscript": "_", "superscript": "^"}.get(_value(el, "rPr/vertAlign"))
@@ -130,6 +164,16 @@ def read_word(path):
                 return
         if key in {"drawing", "pict", "object"}:
             images.append(line)
+        if key == "tbl" and el.tag == body.tag.replace("}body", "}tbl"):
+            # Preserve actual Word cells and their body position. An image, a
+            # caption or pipe-delimited text in a paragraph is not a Word table.
+            start = line
+            rows = [["".join(t.text or "" for t in cell.iter() if _tag(t) == "t").strip()
+                     for cell in row if _tag(cell) == "tc"] for row in el if _tag(row) == "tr"]
+            for child in el:
+                visit(child)
+            tables.append((start, line, rows))
+            return
         if key in {"t", "delText"}:
             add(el.text)
         elif key in {"br", "cr"}:
@@ -139,11 +183,14 @@ def read_word(path):
         elif key not in {"rPr", "pPr", "instrText", "delInstrText"}:
             for child in el:
                 visit(child)
-            if key == "p":
-                add("\n")
 
     visit(body)
+    display_blocks = sum(kind == "display" for _, kind, _ in math_layout)
+    inline_math = sum(n for _, kind, n in math_layout if kind == "inline")
+    unplaced = sum(n for _, kind, n in math_layout if kind == "unplaced")
     return "".join(parts), dict(kind="docx", revision=revision, images=len(images),
-        image_lines=images, media=[n for n in names if n.startswith("word/media/")],
-        equations=equations, script_runs=scripts, formula_limits=sorted(limits))
+        image_lines=images, tables=tables, media=[n for n in names if n.startswith("word/media/")],
+        equations=equations, script_runs=scripts, formula_limits=sorted(limits),
+        display_blocks=display_blocks, inline_math=inline_math, math_layout=math_layout,
+        unplaced_math=unplaced)
 

@@ -127,6 +127,8 @@ python scripts/check_form.py --self-test        # 用内置错误样本验证脚
 
 Stdlib only. `.docx` is read through `zipfile`, so paragraph text, revision marks, and embedded graphics are visible without python-docx.
 
+完整交底书用 `--kind disclosure` 检查[七章及三节](disclosure.md)，结构结果只说明本交底书模板符合程度。旧稿只审或局部委托附加 `--disclosure-layout review`，用户另定模板附加 `--disclosure-layout custom` 后逐项核对指定模板。不要将该模板作为法定提交要求。
+
 Auto mode uses the document heading and explicit filing sections. Use `--kind claims`, `--kind specification`, or `--kind abstract` for a standalone filing document without a heading. For a single file containing a complete filing text, use `--kind application` and identifiable headings for the three text components. Check separate files individually and use the delivery inventory for the complete package. In a disclosure, embodiment numbering stays outside the claims checks, and pending notes are reported as drafting warnings. An explicit claims section is checked when present. For ambiguous input, review skipped checks and specify the document type where needed.
 
 ### T4 禁用词检查

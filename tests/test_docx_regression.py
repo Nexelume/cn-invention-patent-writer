@@ -62,6 +62,45 @@ class DocxRegression(unittest.TestCase):
         self.assertEqual(meta['equations'], 1)
         self.assertEqual(meta['formula_limits'], [])
 
+    def test_count_layout_not_native_objects(self):
+        atom = '<m:oMath>' + mr('x') + '</m:oMath>'
+        line = '<w:p><w:r><w:t>计算</w:t></w:r>' + atom * 3 + '</w:p>'
+        tag = '<w:r><w:tab/><w:t>（甲）</w:t></w:r>'
+        labelled = '<w:p><m:oMathPara>' + atom * 2 + '</m:oMathPara>' + tag + '</w:p>'
+        doc = self.word(para('权利要求书') + line + para('说明书') + labelled +
+                        '<w:p>' + atom + '</w:p>' + para('说明书摘要') + para('参见文献式（6）'))
+        text, meta = form.read_text(doc)
+        rep = form.Report()
+        form.check_all(text, meta, None, None, rep, 'application')
+        self.assertEqual((meta['equations'], meta['display_blocks'], meta['inline_math']), (6, 2, 3))
+        self.assertEqual(meta['section_math']['claims'], (0, 3))
+        self.assertEqual(meta['section_math']['spec'], (2, 0))
+        self.assertIn('说明书独立列式 2 处，行内数学对象 0 个', rep.render(meta))
+        self.assertNotIn('6 个公式', rep.render(meta))
+
+    def test_multiple_symbols_and_numbered_blocks(self):
+        atom = '<m:oMath>' + mr('v') + '</m:oMath>'
+        body = '<w:p><w:r><w:t>令</w:t></w:r>' + atom * 125 + '</w:p>'
+        for n in range(1, 22):
+            body += '<w:p>' + atom + f'<w:r><w:t>（{n}）</w:t></w:r></w:p>'
+        _, meta = form.read_text(self.word(body))
+        self.assertEqual((meta['equations'], meta['display_blocks'], meta['inline_math']), (146, 21, 125))
+
+    def test_text_scripts_and_math_in_cells(self):
+        atom = '<m:oMath>' + mr('t') + '</m:oMath>'
+        body = ('<w:p><w:r><w:t>H</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="subscript"/>'
+                '</w:rPr><w:t>Z</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p>'
+                '<w:r><w:t>令</w:t></w:r>' + atom + '</w:p></w:tc></w:tr></w:tbl>')
+        _, meta = form.read_text(self.word(body))
+        self.assertEqual((meta['script_runs'], meta['display_blocks'], meta['inline_math']), (1, 0, 1))
+
+    def test_math_in_selected_alternate_content(self):
+        atom = '<m:oMath>' + mr('v') + '</m:oMath>'
+        body = ('<w:p><w:AlternateContent><w:Choice>' + atom + '</w:Choice>'
+                '<w:Fallback>' + atom + atom + '</w:Fallback></w:AlternateContent></w:p>')
+        _, meta = form.read_text(self.word(body))
+        self.assertEqual((meta['equations'], meta['display_blocks'], meta['inline_math']), (1, 1, 0))
+
     def test_uncertain_formula_is_flagged(self):
         doc = self.word('<w:p><m:oMath><m:f><m:num>' + mr('a') +
                         '</m:num></m:f></m:oMath></w:p>')
@@ -101,6 +140,5 @@ class DocxRegression(unittest.TestCase):
         self.assertEqual(report(doc, 'claims')[2]['C5'], 'WARN')
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()
-

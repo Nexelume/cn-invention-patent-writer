@@ -186,6 +186,9 @@ class WorkflowTests(unittest.TestCase):
         answers[0]["reading"] = dict(mode="self", problem="纸张偏移时难以进入纸盒",
             choice="导轨限定推板方向，单独使用导轨没有推力", effect="实施例一中推板沿导轨将纸张推入纸盒",
             match="同一上下文自查，推纸路径一致，未说明提速效果。")
+        answers[4]["scope_review"] = dict(core="导轨限定推板运动，去掉推板失去送纸力",
+            alternative="替换推板为滚轮仍能送纸，但权1写有推板", support="实施例一仅给出推板沿导轨的配合",
+            choice="无滚轮分支依据，保留推板，本次不判断创造性")
         self.assertCountEqual([r[0] for r in rows], [item["id"] for item in report["items"]])
         self.verify(report, answers)
         for key, bad in [("漏审", answers[1:]), ("重复", answers + answers[:1]),

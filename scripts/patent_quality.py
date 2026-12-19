@@ -13,7 +13,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 NAME = "cn-invention-patent-writer"
-RELEASE = "2026.12.18.4"
+RELEASE = "2026.12.19.2"
 
 
 def files(root):
@@ -66,8 +66,11 @@ def self_test():
     import patent_gate as gate
     import check_form
     import patent_operations
+    import patent_scope
     import patent_delivery
     import patent_vsdx
+    check_form.test_disclosure_layout()
+    patent_scope.self_test()
     patent_operations.self_test()
     patent_delivery.self_test()
     patent_vsdx.self_test()
@@ -100,6 +103,8 @@ def self_test():
         assert compare_installs(ROOT, [ROOT])["identical"]
     docs = {"claims": "1. 一种训练方法，特征在于，残差为右端向量减去矩阵与当前解的乘积所得的向量。"}
     newer = {"claims": "1. 根据权利要求2所述的训练方法，每次迭代必须重新计算残差。"}
+    original = next(i for i in gate.checklist(docs, [], [], mode="initial") if i["id"] == "claim.1")
+    assert "alternative" in gate.answer_template(original)["scope_review"]
     diffs = delta.compare(docs, newer)
     prompts = {q["id"]:q["prompt"] for q in gate.checklist(newer, [], diffs, mode="wording")}
     assert "T14" in prompts["claim.1"] and "T23" in prompts["claim.1"]

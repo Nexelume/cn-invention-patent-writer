@@ -2,6 +2,8 @@
 
 Use this reference for invention selection, application splitting, technical disclosure documents, claims, embodiments, algorithms, interfaces, or numerical parameters.
 
+技术交底书按[七章结构](disclosure.md)整理全文。下列技术问题、替代方案、证据与保护范围分析分别归入相应章节，不扩充为另一套目录。正式申请文本按申请文件规则编写。
+
 ## Select the inventive spine
 
 初稿先复用[实际问题](project-intake.md#problem-and-material-check)与[路线取舍](invention-selection.md)的已有结论。用一句话概括发明主线，写明在什么技术条件下，采取何种操作或结构，如何作用于技术对象，产生什么直接效果。

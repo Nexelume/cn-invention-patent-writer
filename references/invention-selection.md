@@ -14,6 +14,10 @@ Run the [problem and material check](project-intake.md#problem-and-material-chec
 
 Selection does not establish novelty or patentability. Apply the separate prior-art workflow when requested or needed for the assessment.
 
+## 从科研成果提炼方案
+
+先不看函数名和论文模块名，用实际输入、处理关系和输出用途复述发明构思。再把材料中的做法按[技术作用](claim-coverage.md)拆为共同必要、分支必要、可选改进和实施或验证设置。仅凭代码中采用某种做法，不能推断独立项必须限定它。核对替换后哪一步失效、与现有技术的哪些区别会消失。分开记录技术上可用的替代与发明人确认要保护的方案。
+
 ## Candidate-point card
 
 For each candidate, state: technical object and limited state; input data and how records, positions, times, materials, or devices are associated; distinguishing operation or structure; executable output or controlled state; direct technical effect; closest-prior-art risk; evidence status and missing support; possible independent claim and fallback limitations.

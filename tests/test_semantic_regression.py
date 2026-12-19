@@ -36,6 +36,64 @@ class RevisionSignals(unittest.TestCase):
         self.check("claims", after, after.replace("权利要求1", "权利要求3"),
                    want=("权利要求引用变化",), avoid=("新增正文引用", "新增项首引用"))
 
+    def test_concrete_implementation_in_independent_claim(self):
+        for generic, specific in (("激活函数", "非恒定径向激活函数"),
+                                  ("驱动件", "步进电机"), ("连接方式", "激光焊接"),
+                                  ("迭代法", "共轭梯度法")):
+            with self.subTest(specific=specific):
+                a = "1. 一种处理方法，采用" + generic + "。"
+                b = a.replace(generic, specific)
+                self.check("claims", a, b, want=("独立项新增", specific[:4], "替代方案"))
+                self.check("claims", b, a, want=("独立项移除", "说明书支持"))
+                for prefix in ("例如采用", "可以采用", "无需采用", "不采用", "采用其他方式或"):
+                    self.check("claims", a, b.replace("采用", prefix), avoid=("独立项新增",))
+                dep = "2. 根据权利要求1所述的方法，采用"
+                self.check("claims", dep + generic, dep + specific, avoid=("独立项新增",))
+                self.check("specification", "本例采用" + generic, "本例采用" + specific,
+                           avoid=("独立项新增",))
+
+    def test_scope_of_training_or_calibration_settings(self):
+        for broad, narrow in (("多个声学场景", "多个房间"), ("多场景", "跨房间"),
+                              ("不同的工况", "多个车间")):
+            a = "1. 一种方法，在" + broad + "下采集样本。"
+            b = a.replace(broad, narrow)
+            self.check("claims", a, b, want=("条件具体化", "排除同一场所"))
+            self.check("claims", b, a, want=("概括为多场景", "公开依据"))
+            self.check("claims", a, a + "例如在" + narrow + "下采样。", avoid=("条件具体化",))
+            self.check("specification", "实施例在" + broad, "实施例在" + narrow, avoid=("条件具体化",))
+        self.check("claims", "1. 多个场景训练。", "1. 同一房间内多个场景训练。",
+                   avoid=("条件具体化", "概括为多场景"))
+
+    def test_direct_reparenting_adds_or_drops_inherited_conditions(self):
+        a = ("1. 一种处理方法，提取特征。\n2. 根据权利要求1所述的方法，采用卷积层。\n"
+             "3. 根据权利要求2所述的方法，采用径向激活。\n"
+             "4. 根据权利要求1所述的方法，取算术平均。\n"
+             "5. 根据权利要求4所述的方法，存储结果。")
+        b = a.replace("1所述的方法，取", "3所述的方法，取")
+        rows = self.check("claims", a, b, want=("新增继承限定涉及权利要求3、2", "从属项继承影响"))
+        self.assertEqual(rows[-1]["before"], rows[-1]["after"])
+        self.check("claims", b, a, want=("移除继承限定涉及权利要求3、2",))
+        self.check("claims", a, a.replace("1所述的方法，取", "1或3所述的方法，取"),
+                   want=("不合并择一引用",), avoid=("新增继承限定",))
+        self.check("claims", a, a.replace("1所述的方法，取", "5所述的方法，取"),
+                   want=("引用链有分支或不完整",), avoid=("新增继承限定",))
+        self.check("claims", "1. 一种夹具。\n2. 根据权利要求1所述的夹具，设有夹爪。",
+                   "2. 一种夹具。\n3. 根据权利要求2所述的夹具，设有夹爪。",
+                   avoid=("新增继承限定", "移除继承限定"))
+        self.check("claims", "3. 一种设备，执行权利要求1所述的方法。",
+                   "3. 一种设备，执行权利要求2所述的方法。", avoid=("继承限定",))
+
+    def test_words_containing_direction_or_negation(self):
+        for noun in ("非恒定径向激活", "非线性复数编码", "搜索方向", "传递函数行向量",
+                     "轴向位移", "方向向量", "向量乘积"):
+            with self.subTest(noun=noun):
+                self.check("claims", "1. 一种方法，处理数据。", f"1. 一种方法，处理{noun}。",
+                           avoid=("否定或排除", "数据流向"))
+        for term in ("并非线性", "不使用", "禁止", "非零", "非负"):
+            self.check("all", "特征保持。", term + "特征保持。", want=("否定或排除",))
+        self.check("claims", "1. 由甲向乙供电。", "1. 由乙向甲供电。", want=("数据流向",))
+        self.check("claims", "1. 甲向乙发送指令。", "1. 乙向甲发送指令。", want=("数据流向",))
+
     def test_definition_becomes_explicit_recalculation(self):
         before = "3. 一种求解方法，残差为右端向量减去矩阵与当前解的乘积所得的向量。"
         after = ("3. 一种求解方法，每次迭代包括以下步骤，\n"
