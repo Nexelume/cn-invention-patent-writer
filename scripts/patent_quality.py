@@ -13,7 +13,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 NAME = "cn-invention-patent-writer"
-RELEASE = "2026.12.19.8"
+RELEASE = "2026.12.24.1"
 
 
 def files(root):
@@ -71,6 +71,20 @@ def self_test():
     import patent_scope
     import patent_delivery
     import patent_vsdx
+    # A deployed package must generate the actual, mandatory review questions.
+    with tempfile.TemporaryDirectory() as tmp:
+        draft = Path(tmp) / "试件.md"
+        draft.write_text("## 权利要求书\n1. 一种装置，其特征在于，快速移动时取均值。\n"
+                         "2. 如权利要求1所述的装置，其特征在于，以中位数取代均值。\n"
+                         "## 说明书\n实施例一，测量位移。", encoding="utf8")
+        wf.ledger.create(Path(tmp), "申请前复核")
+        args = wf.parser().parse_args(["scan", "--project", tmp, "--draft", str(draft), "--mode", "review"])
+        report = wf.scan(args)
+        questions = {q["id"]: q for q in report["items"]}
+        assert "six.prefile.search" in questions
+        assert "快速" in questions["six.prefile.route.1"]["prompt"]
+        assert "2→1" in questions["six.prefile.inherit.2"]["prompt"]
+        assert not any("C8 检出多个独立" in r["item"] for r in report["form"])
     check_form.test_disclosure_layout()
     patent_scope.self_test()
     patent_operations.self_test()

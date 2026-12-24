@@ -189,6 +189,8 @@ class WorkflowTests(unittest.TestCase):
         ('six.ladder.1', '合稿权项1和实施例一', '推板与导轨配合定位纸张，独立项未引用其他权项。'),
         ('six.recheck.1', '合稿权项1和实施例一', '推板与导轨配合定位纸张，修改说明未改变限位方向。'),
         ('six.recheck.support', '合稿权项1和实施例一', '推板与导轨配合定位纸张，说明书仍有定位机构的依据。'),
+        ('six.prefile.search', '模拟文献第1页和实施例一', '模拟检索仅找到导轨限位，未见推板配合。'),
+        ('six.prefile.route.1', '权项1和实施例一的限位动作', '本例保留推板与导轨配合，去掉推板则不能主动推送纸张。'),
         ]
         answers = [dict(id=k, verdict="na" if k in ("formula", "visuals") else "pass",
                         evidence=e, finding=f) for k, e, f in rows]
@@ -198,6 +200,13 @@ class WorkflowTests(unittest.TestCase):
             support="实施例一给出推板与导轨配合动作",disclosure="送纸动作可按该实例执行",delivery="仅对本例合稿的机械名称作比对",
             feature="送纸时推板与导轨配合完成限位",example="实施例一以纸张为作用对象",step="先接触纸张再完成定位",effect="限制了送纸时的横向偏移",
             inherited="权项一独立，无引用项",difference="限定了活动件与限位件的配合",fallback="本例仅给出一种送纸机构，未列退守项",
+            scope="截至2024-01-01在模拟库检索导轨 AND 纸张限位",
+            source="模拟资料《纸张限位》2023年第1页已核原文，仅公开导轨",
+            transfer="同义词定位和相邻折页装置未给出加入推板的动机",
+            mechanism="推板移动时与导轨配合推送纸张，完成限位",
+            boundary="纸张离开推板作用范围时限位失效",
+            conflict="限位本身易实现，推板与导轨配合缺乏结合动机",
+            decision="保留推板会排除其他主动送纸件，本例只评价该配合",
             links="权项一的定位件在实施例一仍有记载",result="修改后没有增加新的定位方向")
         for entry in answers:
             if entry["id"].startswith("six."):
@@ -208,7 +217,7 @@ class WorkflowTests(unittest.TestCase):
             match="同一上下文自查，推纸路径一致，未说明提速效果。")
         answers[4]["scope_review"] = dict(core="导轨限定推板运动，去掉推板失去送纸力",
             alternative="替换推板为滚轮仍能送纸，但权1写有推板", support="实施例一仅给出推板沿导轨的配合",
-            prior_art="未检索导轨与推板组合，删后区别待核", choice="无滚轮分支依据，保留推板，本次不判断创造性")
+            prior_art="模拟资料第1页仅有导轨，删掉推板后难以区分", choice="无滚轮分支依据，保留推板，本次不判断创造性")
         self.assertCountEqual([r[0] for r in rows], [item["id"] for item in report["items"]])
         self.verify(report, answers)
         for key, bad in [("漏审", answers[1:]), ("重复", answers + answers[:1]),

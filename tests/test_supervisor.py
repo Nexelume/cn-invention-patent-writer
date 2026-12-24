@@ -62,6 +62,8 @@ REVIEW = [
         ('six.ladder.1', '合稿权项1和实施例一', '压板与挡块配合定位纸张，独立项未引用其他权项。'),
         ('six.recheck.1', '合稿权项1和实施例一', '压板与挡块配合定位纸张，修改说明未改变限位方向。'),
         ('six.recheck.support', '合稿权项1和实施例一', '压板与挡块配合定位纸张，说明书仍有定位机构的依据。'),
+        ('six.prefile.search', '模拟文献第1页和实施例一', '模拟检索仅找到挡块限位，未见压板配合。'),
+        ('six.prefile.route.1', '权项1和实施例一的限位动作', '本例保留压板与挡块配合，去掉压板则不能主动压紧纸片。'),
 ]
 
 
@@ -260,6 +262,13 @@ class SupervisorTests(unittest.TestCase):
             support="实施例一给出压板与挡块配合动作",disclosure="送纸动作可按该实例执行",delivery="仅对本例合稿的机械名称作比对",
             feature="送纸时压板与挡块配合完成限位",example="实施例一以纸张为作用对象",step="先接触纸张再完成定位",effect="限制了送纸时的横向偏移",
             inherited="权项一独立，无引用项",difference="限定了活动件与限位件的配合",fallback="本例仅给出一种送纸机构，未列退守项",
+            scope="截至2024-01-01在模拟库检索挡块 AND 纸张限位",
+            source="模拟资料《纸张限位》2023年第1页已核原文，仅公开挡块",
+            transfer="同义词定位和相邻折页装置未给出加入压板的动机",
+            mechanism="压板移动时与挡块配合压紧纸片，完成限位",
+            boundary="纸张离开压板作用范围时限位失效",
+            conflict="限位本身易实现，压板与挡块配合缺乏结合动机",
+            decision="保留压板会排除其他主动送纸件，本例只评价该配合",
             links="权项一的定位件在实施例一仍有记载",result="修改后没有增加新的定位方向")
         for entry in rows:
             if entry["id"].startswith("six."):
@@ -270,7 +279,7 @@ class SupervisorTests(unittest.TestCase):
             match="同一上下文自查，动作主体一致，未引入额外效果。")
         rows[4]["scope_review"] = dict(core="压板与挡块配合压紧纸片，移除压板不能主动压紧",
             alternative="改为吸附定位失去挡块和压板配合，不符合本项", support="实施例一压板相对挡块移动",
-            prior_art="挡块配合的文献依据待核", choice="按已披露的压紧关系保留，未对外部文献作判断")
+            prior_art="模拟文献第1页未写压板配合", choice="按已披露的压紧关系保留，未对外部文献作判断")
         data = dict(fingerprint=scan["fingerprint"], answers=rows)
         self.answers.write_text(json.dumps(data, ensure_ascii=False), encoding="utf8")
         return data

@@ -230,6 +230,27 @@ def checked_answer(item, answer):
     return record
 
 
+def _prefile_search_errors(notes):
+    """Reject empty searches passed off as evidence, not honest scoped limitations."""
+    scope, source, transfer = (_text(notes.get(k)) for k in ("scope", "source", "transfer"))
+    # Preserve a concrete search when another database is explicitly out of scope.
+    excluded = r"(?:尚未|未|没有|无法|并未)(?:做|进行|开展|作)?(?:检索|查询|查新)"
+    clauses = [c for c in re.split(r"[;。\n]", scope) if not re.search(excluded, c)]
+    terms = re.sub(r"截至|截止|检索式?|相关文献|查询|专利|数据库|范围|日期|时间|[\d年月日\W_]", "", "".join(clauses))
+    if not re.search(r"(?:19|20)\d{2}", scope) or len(terms) < 3:
+        yield "audit.scope 请注明适用年份、检索数据库和具体检索式"
+    abstract = re.search(
+        r"(?:仅|只有|只|仅能|仅有|仅见|仅查到|仅获取|仅获得)(?:有|见|获|看|查|读|核|阅读|查阅)?了?摘要"
+        r"|无全文|未(?:读|看|核|查阅|获取)全文", source)
+    verified = re.search(
+        r"已(?:核|读|查阅|调取|获取)(?:对|实|过)?(?:全文|原文|原件)|(?:全文|原文)已核|核阅.{1,40}(?:权利要求|说明书)", source)
+    if re.fullmatch(r"(?:第?\d+[页项段行]|摘要)[。.]?", source) or (abstract and not verified):
+        yield "audit.source 仅有摘要或页码不能证明已核原文，摘要线索请另列"
+    if re.fullmatch(r"(?:均|都|全部|已|已经|均已|都已)?(?:考虑|分析|审查|核对|看过)(?:过|了)?[。.]?", transfer) or re.search(
+            r"(?:尚未|未|没有|无法)(?:做|进行|开展)?(?:组合|迁移|结合)(?:分析|核查|评估)", transfer):
+        yield "audit.transfer 请记录具体区别、组合动机或迁移障碍"
+
+
 def _review_errors(item, answer):
     """Check the structure of reader notes, never infer their correctness or independence."""
     for group in item.get("review_fields", {}):
@@ -237,6 +258,15 @@ def _review_errors(item, answer):
         if not isinstance(notes, dict):
             yield f"缺少 {group} 复核记录"
             continue
+        if group == "audit" and item.get("id") == "six.prefile.search":
+            yield from _prefile_search_errors(notes)
+        if group == "audit" and item.get("id", "").startswith("six.prefile.route."):
+            for key in ("mechanism", "boundary", "decision"):
+                value = _text(notes.get(key)).rstrip("。.")
+                gap = re.fullmatch(r"(?:仍?需(?:要)?(?:发明人|申请人)?补充|.{0,18}(?:无法|不能)实施)", value)
+                conditional = re.search(r"若|如果|当.+时|时(?:无法|不能)|下(?:无法|不能)|超出|仅在", value)
+                if gap and not conditional:
+                    yield f"audit.{key} 请说明可行的实施范围，不能将未解决的缺口标为通过"
         seen = set()
         for name, explanation in _required_notes(item, group, notes):
             value = _text(notes.get(name))

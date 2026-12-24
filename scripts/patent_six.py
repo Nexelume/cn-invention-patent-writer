@@ -129,6 +129,32 @@ def extend(args,docs,changes,form,checks,items):
         add("ladder.intent","只核交底书保护意图，不代写权项。",{
             "core":"共同必要关系及说明位置","branches":"可选改进和互斥分支或单一路径理由",
             "fallback":"下移限定的代价、可保留路径和实施依据"})
+    # Collect evidence on full cases only. Never infer patentability from a match.
+    if full and ((claims and docs.get("specification")) or checks):
+        add("prefile.search","核查申请前的检索记录，区分正式引证与内部补检。",{
+            "scope":"适用日期（含年份）、数据库和检索式。区分专利、论文及范围限制",
+            "source":"已核原文的公开号或题名、公开时间和位置，或无命中的可回查记录。纯摘要线索另列",
+            "transfer":"关键关系的同义词和相邻应用检索。区分单篇覆盖、组合动机和迁移障碍"})
+        targets=[(str(r["number"]),raw) for r,raw in claims if r["role"]=="independent"]
+        if not targets:
+            targets=[("交底方案" if checks and not claims else "需人工辨认的独立主题",text)]
+        for j,(num,raw) in enumerate(targets,1):
+            cues=list(dict.fromkeys(re.findall(r"快速|缓慢|高效|稳定|显著|适当|实时|足够|不稳定|较[大小高低]",raw)))
+            hint=("。逐一核实下列程度词的作用，"+"、".join(cues[:8])) if cues else ""
+            add(f"prefile.route.{j}",f"核查独立主题 {num} 的实现和被质疑后的保留路径"+hint,{
+                "mechanism":"按技术问题复述输入、关键变换或控制、输出及下一步用途，核实不依赖口头补充",
+                "boundary":"正常实施路径及边界或失效例。区分场景与触发条件，不虚构阈值",
+                "conflict":"说明哪些手段可由一般知识实施，哪些具体关系仍需论证结合动机及贡献",
+                "support":"最强质疑下可保留的限定与原文组合位置，或无可行退守的具体原因",
+                "decision":"必要补问、现有对照或推导是否足够、收窄代价及本轮结论。申请后不得新增实现"})
+    if full:
+        for i,(row,raw) in enumerate(claims,1):
+            if row["role"]!="dependent" or not re.search("取代|代替|替代|替换|改用|不再使用|无需使用|省略",raw):
+                continue
+            routes="、".join("→".join(route) for route in row["paths"])
+            add(f"prefile.inherit.{i}",f"权{row['number']} 引用链 {routes} 含替代表述，复核是否排除必要限定。",{
+                "support":"权项号、被继承的原句及本项拟替换的对象",
+                "compatibility":"能否同时满足上下位项。分清另加可选部件和删除上位必要条件"})
     figures=sorted(set(FIGURE.findall(text)))
     if full or FIGURE.search(changed) or re.search("模块|连接|步骤|输入|输出",changed):
         cues=list(dict.fromkeys(re.findall(r"(?:步骤\s*)?[Ss]\d{1,4}(?:[.-]\d+)?|[\u4e00-\u9fffA-Za-z0-9]{1,10}(?:模块|单元|控制器|传感器)",text)))

@@ -913,7 +913,11 @@ def check_claims(block: str, meta: dict, term_table: str | None, rep: Report,
         else:
             rep.add("PASS", "C5 未检出未加括号的部件标记")
 
-        indep = [n for n, b in claims.items() if not re.search(r"根据权利要求", b)]
+        # Only a leading dependency binds inherited limitations. A call to
+        # another claim inside a device body is not by itself a dependency.
+        lead = re.compile(r"^(?:根据|如|依照|按照|依据|依|按|基于)?权利要求")
+        bodies = {n: re.sub(r"\s+", "", b) for n, b in claims.items()}
+        indep = [n for n, body in bodies.items() if not lead.match(body)]
         if not indep:
             rep.add("FAIL", "C8 未找到独立权利要求", "全部权项均引用其他权项", "细则第23条")
         elif len(indep) == 1:
@@ -934,20 +938,38 @@ def check_claims(block: str, meta: dict, term_table: str | None, rep: Report,
                     "细则第24条第三款；专利法第31条第1款")
 
         refs: dict[int, list[int]] = {}
-        for n, b in claims.items():
-            r: list[int] = []
-            for m in re.finditer(r"根据权利要求\s*([\d\s至到~\-－、,，和或及]+?)\s*(?:中)?\s*(?:任一项|任一)?\s*所述", b):
-                seg = m.group(1)
-                for part in re.split(r"[、,，和或及]", seg):
-                    part = part.strip()
-                    rng = re.match(r"(\d+)\s*[至到~\-－]\s*(\d+)$", part)
-                    if rng:
-                        a, z = int(rng.group(1)), int(rng.group(2))
-                        r += list(range(min(a, z), max(a, z) + 1))
-                    elif part.isdigit():
-                        r.append(int(part))
-            if r:
-                refs[n] = r
+        # Parse the leading reference once for C9–C12, including repeated
+        # prefixes, number ranges and elective alternatives. Do not expand
+        # an invalid range beyond the size of this filing.
+        prefix = re.compile(
+            r"(?P<numbers>第?\d{1,6}项?(?:(?:至|到|[-~～—–－、,，或和与及]|以及)"
+            r"(?:权利要求)?第?\d{1,6}项?)*)"
+            r"(?P<choice>中?的?任(?:意)?一项?|之一)?所述")
+        parsed = {}
+        for n, body in bodies.items():
+            start = lead.match(body)
+            if not start:
+                continue
+            m = prefix.match(body, start.end())
+            if not m:
+                continue
+            numbers = re.sub(r"权利要求|第|项", "", m["numbers"])
+            parents = []
+            for part in re.split(r"以及|[、,，和或与及]", numbers):
+                bounds = re.split(r"[-~～—–－至到]", part)
+                if len(bounds) == 1:
+                    parents.append(int(part))
+                elif len(bounds) == 2 and 0 < int(bounds[0]) <= int(bounds[1]) <= len(nums):
+                    parents.extend(range(int(bounds[0]), int(bounds[1])+1))
+                else:
+                    if len(bounds) == 2 and int(bounds[1]) > len(nums):
+                        parents.append(int(bounds[1]))
+                    else:
+                        parents.clear()
+                    break
+            if parents:
+                refs[n] = parents
+                parsed[n] = (numbers, m["choice"], body[m.end():])
 
         unresolved_refs = [n for n in claims if n not in indep and n not in refs]
         bad10 = [(n, x) for n, r in refs.items() for x in r if x >= n or x not in claims]
@@ -962,8 +984,8 @@ def check_claims(block: str, meta: dict, term_table: str | None, rep: Report,
             rep.add("PASS", "C10 全部从属权利要求仅引用在前权项")
 
         bad9 = list(unresolved_refs)
-        for n, b in claims.items():
-            if n in refs and not re.search(r"根据权利要求\s*[\d\s至到~\-－、,，和或及]+?(?:中)?\s*(?:任一项|任一)?\s*所述[^。]{0,20}其特征", b):
+        for n, (_, _, suffix) in parsed.items():
+            if not re.match(r"[^。]*?其特征", suffix):
                 bad9.append(n)
         if bad9:
             rep.add("WARN", "C9 从权缺少「引用部分 + 限定部分」标准句式",
@@ -974,11 +996,9 @@ def check_claims(block: str, meta: dict, term_table: str | None, rep: Report,
         multi = {n: r for n, r in refs.items() if len(r) > 1}
         bad11 = []
         for n, r in multi.items():
-            body = claims[n]
-            seg = re.search(r"根据权利要求\s*([\d\s至到~\-－、,，和或及]+?)\s*(?:中)?\s*(任一项|任一|或|和|及|、|,|，)?\s*所述", body)
-            tail = seg.group(2) if seg else None
-            explicit_or = bool(seg and re.fullmatch(r"\d+(?:\s*或\s*\d+)+", seg.group(1).strip()))
-            if tail not in ("任一项", "任一", "或") and not explicit_or:
+            numbers, tail, _ = parsed[n]
+            explicit_or = re.fullmatch(r"\d+(?:或\d+)+", numbers)
+            if not tail and not explicit_or:
                 bad11.append((n, r, tail))
         if bad11:
             rep.add("WARN", "C11 多项从属可能未采用择一引用表述",
