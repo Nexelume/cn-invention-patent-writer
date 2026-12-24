@@ -46,7 +46,7 @@ python -I -B -X utf8 scripts/check_form.py 申请稿.docx --kind application --p
 python .github/package_skill.py cn-invention-patent-writer.zip
 ```
 
-ZIP 根目录包括 `SKILL.md`、`agents/`、`references/` 和 `scripts/`。安装及使用说明留在 GitHub 仓库页面。包内的 `references/LICENSE` 保留原 MIT 许可声明。
+ZIP 根目录包括 `SKILL.md`、`agents/`、`references/` 和 `scripts/`。安装及使用说明留在 GitHub 仓库页面。包内的 `references/LICENSE` 保留原 MIT 许可声明。交底工具、示例和独立许可文件位于 `scripts/disclosure_tools/`。
 
 | 宿主 | 安装方式 |
 |---|---|
