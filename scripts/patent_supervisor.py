@@ -181,17 +181,21 @@ class Monitor:
         template = [workflow.gate.answer_template(item) for item in report["items"]]
         store(self.work / "answers.template.json", {"fingerprint": report["fingerprint"], "answers": template})
         errors = list(report["blockers"])
+        reserve = report["reserve"]
         if self.state["pending"]:
             errors.append("尚有未澄清的指示，请核对来源并在受控目录解决 " + "、".join(self.state["pending"]))
         if self.answer_hash() is None:
             errors.append("缺少本轮逐项审查记录 answers.json")
         else:
             try:
-                errors.extend(workflow.verify(report, obj(self.answers))["blockers"])
+                result = workflow.verify(report, obj(self.answers))
+                errors.extend(result["blockers"])
+                reserve = result["reserve"]
             except (ValueError, TypeError, KeyError):
                 errors.append("审查答卷无法读取或格式错误")
         status = {"status": "blocked" if errors else "ready", "fingerprint": report["fingerprint"],
-                  "blockers": list(dict.fromkeys(errors)), "items": len(template)}
+                  "blockers": list(dict.fromkeys(errors)), "items": len(template),
+                  "reserve": dict(reserve, verified=reserve["verified"] and not errors)}
         store(self.work / "review-status.json", status)
         return args, report, status
 
@@ -210,6 +214,7 @@ class Monitor:
             status["blockers"].append("缺少本会话及本轮的有效交付委托，不能签发回执")
         if status["blockers"]:
             status["status"] = "blocked"
+            status["reserve"]["verified"] = False
             if session:
                 session["retry"] = True
             answer_hash = self.answer_hash()

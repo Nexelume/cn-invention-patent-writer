@@ -2,6 +2,7 @@ from pathlib import Path
 import sys, re, json, hashlib, subprocess, argparse
 base=Path(__file__).resolve().parent
 sys.path.insert(0,str(base))
+from patent_citations import citation_errors, combination_errors
 from check_form import read_text,_disclosure_heading,DISCLOSURE_PARTS,LEGACY_PARTS,_markdown_tables,subsection
 tools=base/'disclosure_tools'
 sys.path.insert(0,str(tools))
@@ -70,13 +71,27 @@ def trace(source,table):
     rows=json.loads(table.read_text(encoding='utf-8-sig'))
     if not isinstance(rows,list) or not rows: raise ValueError('缺少修改记录')
     failed=False
+    groups={}
     for n,row in enumerate(rows,1):
+        if not isinstance(row,dict):
+            raise ValueError(f'第{n}条修改记录须为对象')
         required=['意见','修改前','修改后','位置','原文','组合依据','范围影响']
         missing=[k for k in required if not isinstance(row.get(k),str) or not row[k].strip()]
-        quote=row.get('原文','')
-        hits=text.count(quote) if quote else 0
-        print(n,'缺项',missing,'原文命中',hits,'需人工判断原始组合及概括范围')
-        failed |= bool(missing) or hits!=1
+        if missing:
+            print(n,'缺项',missing)
+            failed=True
+            continue
+        quote=row['原文'].replace('\r\n','\n').replace('\r','\n')
+        errors=citation_errors(text,row['位置'],quote)
+        print(n,'原文命中',text.count(quote),*errors)
+        failed |= bool(errors)
+        key=tuple(row[k].strip() for k in ('意见','修改前','修改后'))
+        groups.setdefault(key,[]).append(quote)
+    for (issue,_,proposal),quotes in groups.items():
+        for problem in combination_errors(text,quotes,proposal):
+            print(issue,problem)
+            failed=True
+    print('需人工判断原始组合及概括范围，核对跨组、跨文件和非标准定位。')
     return int(failed)
 
 if __name__=='__main__':

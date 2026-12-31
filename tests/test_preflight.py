@@ -19,7 +19,8 @@ CLAIMS = """1. 一种送料方法，其特征在于，推板沿导轨送纸。
 def questions(mode="review", sections=(), claims=CLAIMS):
     args = SimpleNamespace(mode=mode, allow_section=sections, mandate="", evidence=[])
     items = []
-    six.extend(args, {"claims": claims, "specification": "实施例一，移动推板。"}, [], [], [], items)
+    specification = "实施例一\n推板沿导轨送纸。送纸前用弹片压住纸张尾缘，弹片随推板前进。"
+    six.extend(args, {"claims": claims, "specification": specification}, [], [], [], items)
     return {i["id"]: i for i in items if i["id"].startswith("six.prefile.")}
 
 
@@ -78,7 +79,22 @@ class PreflightTests(unittest.TestCase):
         notes = dict(boundary="纸张离开导轨时无法实施", decision="保留推板排除滚轮送纸",
                      mechanism="推板沿导轨移动以限位", conflict="限位已知，推板与导轨配合仍有区别",
                      support="实施例一记载导轨与推板的配合方向")
-        entry = dict(id=item["id"], verdict="pass", evidence="实施例一", finding="导轨限定了推板的运动方向。", audit=notes)
+        reserve = dict(
+            inventory="实施例一给出弹片压纸与推板送纸的时序，滚轮替换仅作继承冲突测试。",
+            gap="", paths=[dict(
+                parent=0, objection="模拟文献《送纸》第2页的导轨若与推板组合，能否使原方案显而易见？",
+                claim="一种送料方法，其特征在于，推板沿导轨送纸，送纸前用弹片压住纸张尾缘。",
+                citations=[dict(locator="实施例一", quote="送纸前用弹片压住纸张尾缘，弹片随推板前进。",
+                                feature="送纸前用弹片压住纸张尾缘")],
+                combination="实施例一中弹片跟随送纸推板运动，压纸与送纸属于同一动作序列。",
+                difference="推板开始前进前先限制纸张尾缘的翘起。",
+                retained="弹片预压式推板送纸工艺", lost="直接推动纸张的送料流程",
+                bypass="改用真空吸附固定尾缘可避开弹片限定。",
+                second_objection="折纸机的弹片能否提供预压纸张尾缘的启示？",
+                response="核对折纸处的弹片作用阶段，折叠时压纸不能直接说明推送前预压。",
+                supported=True, distinct=True, useful=True)])
+        entry = dict(id=item["id"], verdict="pass", evidence="实施例一", finding="导轨限定了推板的运动方向。",
+                     audit=notes, reserve=reserve)
         self.assertFalse(gate.validate([item], [entry]))
         for field, value in (("boundary", "送纸无法实施"), ("decision", "需发明人补充"), ("mechanism", "")):
             self.assertTrue(gate.validate([item], [dict(entry, audit={**notes, field: value})]))

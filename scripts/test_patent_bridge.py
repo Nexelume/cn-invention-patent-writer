@@ -33,6 +33,58 @@ with tempfile.TemporaryDirectory() as tmp:
     run(b,'trace',source,table,ok=False)
     run(b,'draft',source,w,p/'changed.md',ok=False)
 
+def run_trace_sources():
+    from patent_citations import citation_errors, locator_errors, combination_errors
+    source = ("[0001] 实施例一，仅使用红光灯采集图像。\n"
+              "[0002] 根据位移调整取样区。\n"
+              "［0003］ 实施例2，仅使用蓝光灯采集图像。两种照明模式互斥，不可同时开启。")
+    red, blue = "仅使用红光灯采集图像", "仅使用蓝光灯采集图像"
+    assert not citation_errors(source, "第1段，实施例1", red)
+    assert not citation_errors(source, "实施例二【0003】", blue)
+    assert not citation_errors(source, "实施例一 [0001]至[0003]", "根据位移调整取样区")
+    assert not citation_errors("具体实施方式\n"+red, "具体实施方式", red)
+    assert not citation_errors("实施例十二\n"+red, "实施例12", red)
+    assert not citation_errors(source, "实施例一", red+"。\r\n[0002] 根据位移调整取样区。")
+    assert locator_errors(source+"\n参见实施例九。", "实施例9")
+    assert locator_errors(source+"\n见[9999]。", "第[9999]段")
+    assert citation_errors(source, "实施例二", red)
+    assert citation_errors(source, "第3段", red)
+    assert citation_errors(source, "实施例一", "采集图像")
+    assert citation_errors(source, "实施例一", red+"。\n[0002] 根据位移调整取样区。\n［0003］ 实施例2")
+    no_conflict=source.replace("两种照明模式互斥，不可同时开启。","两种照明模式不互斥。")
+    assert not combination_errors(no_conflict, [red, blue], "同时开启红、蓝光灯")
+    assert not combination_errors(source, [red, blue], "红光灯和蓝光灯不可同时开启")
+    assert not combination_errors(source, [red, blue], "红光灯或蓝光灯与成像器同时启动")
+    assert combination_errors(source, [red, blue], "同时开启红、蓝光灯")
+    assert combination_errors(source, [red, blue], red+'；'+blue, conjunctive=True)
+    assert combination_errors(source, [red, blue], '固定或自适应曝光；同时开启两灯')
+    assert combination_errors(source, [red, blue], '若检测到甲或乙，则'+red+'；'+blue, conjunctive=True)
+    assert not combination_errors(source, [red, blue], '两灯不同时开启')
+    different = ('实施例一：'+red+'。实施例二：采用绿光。实施例三：'+blue+'。'
+                 '实施例一与实施例三互斥。')
+    assert combination_errors(different, [red, blue], '同时开灯')
+    assert not combination_errors(different, [red, '采用绿光'], '同时开灯')
+    with tempfile.TemporaryDirectory() as tmp:
+        p = Path(tmp)
+        src, change = p / 'source.md', p / 'changes.json'
+        src.write_text(source, encoding='utf8')
+        first = dict(意见="权1", 修改前="照明", 修改后="同时开红蓝两灯", 位置="实施例一",
+                     原文=red, 组合依据="测试用", 范围影响="排除单灯")
+        second = dict(first, 位置="实施例二", 原文=blue)
+        def trace(*rows, ok=True):
+            change.write_text(json.dumps(rows),encoding="utf8")
+            run(s/'patent_bridge.py', 'trace', src, change, ok=ok)
+        trace(first, second, ok=False)
+        trace(dict(first,位置="实施例九"), ok=False)
+        trace(dict(first,位置="第[0003]段"), ok=False)
+        trace(dict(first,原文=None), ok=False)
+        trace(dict(first,修改后="启动红灯与相机"), dict(second,修改后="启动蓝灯与相机"))
+        trace(*(dict(row,修改后="红光灯或蓝光灯与相机同时启动") for row in [first,second]))
+        trace(dict(first,意见='权1 配置甲',修改后='灯具与本机同时运行'),
+              dict(second,意见='权2 配置乙',修改后='灯具与本机同时运行'))
+    print('Trace locations and mutually exclusive alternatives PASS')
+run_trace_sources()
+
 # 九章模式，测试内容退化及跨章转稿
 import check_form as cf, patent_bridge as pb
 def run_nine():

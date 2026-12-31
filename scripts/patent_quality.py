@@ -13,7 +13,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 NAME = "cn-invention-patent-writer"
-RELEASE = "2026.12.24.1"
+RELEASE = "2026.12.31.1"
 
 
 def files(root):
@@ -82,7 +82,11 @@ def self_test():
         report = wf.scan(args)
         questions = {q["id"]: q for q in report["items"]}
         assert "six.prefile.search" in questions
-        assert "快速" in questions["six.prefile.route.1"]["prompt"]
+        route = questions["six.prefile.route.1"]
+        assert "快速" in route["prompt"] and "reserve" in gate.answer_template(route)
+        assert report["reserve"]["stage"] == "application" and not report["reserve"]["verified"]
+        assert gate.validate([route], [dict(id=route["id"], verdict="pass",
+                             evidence="实施例一", finding="原文只描述测量手段。")])
         assert "2→1" in questions["six.prefile.inherit.2"]["prompt"]
         assert not any("C8 检出多个独立" in r["item"] for r in report["form"])
     check_form.test_disclosure_layout()

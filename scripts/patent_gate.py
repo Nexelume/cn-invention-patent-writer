@@ -14,6 +14,7 @@ from pathlib import Path
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import patent_scope as scope_review
+import patent_reserve as reserve
 
 
 def _text(value):
@@ -79,6 +80,8 @@ def answer_template(item):
     row = dict(id=item["id"], verdict="", evidence="", finding="")
     for group, fields in item.get("review_fields", {}).items():
         row[group] = dict.fromkeys(fields, "")
+    if item["id"].startswith(reserve.PREFIX):
+        row["reserve"] = reserve.template()
     return row
 
 
@@ -227,6 +230,8 @@ def checked_answer(item, answer):
         for group in item.get("review_fields", {}):
             notes = answer[group]
             record[group] = {k: notes[k] for k, _ in _required_notes(item, group, notes)}
+        if item["id"].startswith(reserve.PREFIX):
+            record["reserve"] = answer["reserve"]
     return record
 
 
@@ -258,6 +263,8 @@ def _review_errors(item, answer):
         if not isinstance(notes, dict):
             yield f"缺少 {group} 复核记录"
             continue
+        if group == "audit" and isinstance(item, reserve.BoundItem) and not isinstance(item, reserve.Route):
+            yield from reserve.locator_errors(item.source, _text(notes.get("support")))
         if group == "audit" and item.get("id") == "six.prefile.search":
             yield from _prefile_search_errors(notes)
         if group == "audit" and item.get("id", "").startswith("six.prefile.route."):
@@ -290,7 +297,11 @@ def _review_errors(item, answer):
             seen.add(compact)
 
 
-def validate(items: list[dict], answers: list[dict]) -> list[str]:
+def _invalid_reserve(s):
+    return _placeholder(s) or len(_compact(s)) < 3 or bool(_UNRESOLVED.search(s))
+
+
+def validate(items: list[dict], answers: list[dict], *, topics=None) -> list[str]:
     """Return blocking record defects. The caller authenticates inputs and checks rules."""
     if not isinstance(items, list) or not items:
         return ["审查清单为空或格式错误"]
@@ -310,6 +321,7 @@ def validate(items: list[dict], answers: list[dict]) -> list[str]:
     templates = {}
     findings = set()
     passed = False
+    routes = {}
     for i, answer in enumerate(answers, 1):
         if not isinstance(answer, dict) or not _text(answer.get("id")):
             errors.append(f"第{i}条记录应为带有效 id 的对象")
@@ -322,6 +334,8 @@ def validate(items: list[dict], answers: list[dict]) -> list[str]:
             errors.append(f"审查项重复 {key}")
             continue
         seen.add(key)
+        if key.startswith(reserve.PREFIX):
+            routes[key] = answer
         verdict = answer.get("verdict")
         evidence = _text(answer.get("evidence"))
         finding = _text(answer.get("finding"))
@@ -356,6 +370,14 @@ def validate(items: list[dict], answers: list[dict]) -> list[str]:
             errors.append(f"{key} 与 {templates[stamp]} 的依据和结论套用相同模板，请逐项核对")
         else:
             templates[stamp] = key
+    for key, item in expected.items():
+        if key.startswith(reserve.PREFIX):
+            result, defects = reserve.evaluate(item, routes.get(key), _invalid_reserve)
+            if result["grade"] in ("A", "B") and any(e.startswith(key+" ") for e in errors):
+                result.update(grade="C", paths=0)
+            if topics is not None:
+                topics.append(result)
+            errors.extend(f"{key} {msg}" for msg in defects)
     errors.extend(f"遗漏审查项 {k}" for k in expected if k not in seen)
     if seen and not passed:
         errors.append("没有通过的实质审查项")

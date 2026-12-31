@@ -164,7 +164,7 @@ class WorkflowTests(unittest.TestCase):
         self.init(title)
         old = manuscript(title, "纸张输送", "纸张偏移时难以入盒。",
                          "推板将纸张推入纸盒。", "包括纸盒和沿导轨向所述纸盒移动的推板。",
-                         "推板沿导轨移动，把纸张推入纸盒。")
+                         "推板沿导轨移动，把纸张推入纸盒。推板两端设有朝向纸盒的侧翼，侧翼约束纸张两侧边缘。")
         new = old.replace("把纸张", "将纸张")
         report = self.scan(old, new)
         self.assertFalse(report["blockers"])
@@ -199,7 +199,7 @@ class WorkflowTests(unittest.TestCase):
             facts="仅有机械定位描述，无实测精度",invention="通过约束运动路径减少偏移",model="活动件受力移动并接触纸张",rights="保留两部件之间的配合关系",
             support="实施例一给出推板与导轨配合动作",disclosure="送纸动作可按该实例执行",delivery="仅对本例合稿的机械名称作比对",
             feature="送纸时推板与导轨配合完成限位",example="实施例一以纸张为作用对象",step="先接触纸张再完成定位",effect="限制了送纸时的横向偏移",
-            inherited="权项一独立，无引用项",difference="限定了活动件与限位件的配合",fallback="本例仅给出一种送纸机构，未列退守项",
+            inherited="权项一独立，无引用项",difference="限定了活动件与限位件的配合",fallback="可进一步限定推板两端的侧翼，排除平板结构",
             scope="截至2024-01-01在模拟库检索导轨 AND 纸张限位",
             source="模拟资料《纸张限位》2023年第1页已核原文，仅公开导轨",
             transfer="同义词定位和相邻折页装置未给出加入推板的动机",
@@ -212,6 +212,21 @@ class WorkflowTests(unittest.TestCase):
             if entry["id"].startswith("six."):
                 keys=next(q for q in report["items"] if q["id"]==entry["id"]).get("review_fields",{}).get("audit",{})
                 if keys:entry["audit"]={field:fields[field] for field in keys}
+        route = next(a for a in answers if a["id"] == "six.prefile.route.1")
+        route["reserve"] = dict(
+            inventory="实施例一给出随推板移动的侧翼，未将独立固定挡边作为等效结构。",
+            gap="", paths=[dict(
+                parent=0, objection="模拟文献《纸张限位》第1页的导轨若与常规推板结合，如何区别？",
+                claim="一种纸张分拣装置，其特征在于，包括纸盒和沿导轨向所述纸盒移动的推板，推板两端设有朝向纸盒的侧翼。",
+                citations=[dict(locator="实施例一", quote="推板两端设有朝向纸盒的侧翼，侧翼约束纸张两侧边缘。",
+                                feature="推板两端设有朝向纸盒的侧翼")],
+                combination="实施例一在同一沿导轨运动的推板两端设置侧翼。",
+                difference="侧翼随推板前进，约束纸张相对推板的横向移动。",
+                retained="两侧带有侧翼的推板式分拣装置", lost="两端平直的普通推板设备",
+                bypass="用两个固定挡边替代随动侧翼即可避开新增结构。",
+                second_objection="折页机上用于限位的挡边能否直接移用？",
+                response="固定挡边约束整条送纸通道，装在推板上的侧翼只随纸张移动，需说明迁移动机。",
+                supported=True, distinct=True, useful=True)])
         answers[0]["reading"] = dict(mode="self", problem="纸张偏移时难以进入纸盒",
             choice="导轨限定推板方向，单独使用导轨没有推力", effect="实施例一中推板沿导轨将纸张推入纸盒",
             match="同一上下文自查，推纸路径一致，未说明提速效果。")
@@ -220,6 +235,15 @@ class WorkflowTests(unittest.TestCase):
             prior_art="模拟资料第1页仅有导轨，删掉推板后难以区分", choice="无滚轮分支依据，保留推板，本次不判断创造性")
         self.assertCountEqual([r[0] for r in rows], [item["id"] for item in report["items"]])
         self.verify(report, answers)
+        reserve = route["reserve"]
+        path = reserve["paths"][0]
+        wrong = dict(path["citations"][0], locator="实施例九")
+        for reason, invalid in [
+                ("无退路却填通过", dict(reserve, paths=[], gap="全部替代结构均落入模拟文献的组合。")),
+                ("引文属实但位置虚构", dict(reserve, paths=[dict(path, citations=[wrong])]))]:
+            with self.subTest(reason=reason):
+                bad = [dict(a, reserve=invalid) if a is route else a for a in answers]
+                self.verify(report, bad, reject=True)
         for key, bad in [("漏审", answers[1:]), ("重复", answers + answers[:1]),
                          ("套话", [dict(a, verdict="pass", finding=f"该项{n}已经检查清楚。")
                                    for n, a in enumerate(answers)]),

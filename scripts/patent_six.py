@@ -5,6 +5,7 @@ from pathlib import Path
 import check_form as cf
 import patent_gate as gate
 import patent_scope as scope
+import patent_reserve as reserve
 
 LINK = re.compile(r'!\[[^\]\n]*\]\(([^)\n]+)\)')
 AI = re.compile(r'人工智能|机器学习|支持向量机|随机森林|深度网络|参数学习|预训练模型|Transformer|支持向量回归|梯度提升树|深度学习|神经网络|卷积层|全连接层|学习模型|训练模型|模型训练|模型推理|反向传播|损失函数|(?:模型|网络).{0,8}(?:预测|学习)|(?<![A-Za-z0-9_])(?:AI|SVM|CNN|RNN|MLP|LSTM|DNN)(?![A-Za-z0-9_])',re.I)
@@ -130,7 +131,11 @@ def extend(args,docs,changes,form,checks,items):
             "core":"共同必要关系及说明位置","branches":"可选改进和互斥分支或单一路径理由",
             "fallback":"下移限定的代价、可保留路径和实施依据"})
     # Collect evidence on full cases only. Never infer patentability from a match.
-    if full and ((claims and docs.get("specification")) or checks):
+    if docs.get("specification"):
+        for i, item in enumerate(items):
+            if item["id"].startswith(("six.support.", "six.ladder.")):
+                items[i] = reserve.BoundItem(item, docs["specification"])
+    if full and (((docs.get("claims") or claims) and docs.get("specification")) or checks):
         add("prefile.search","核查申请前的检索记录，区分正式引证与内部补检。",{
             "scope":"适用日期（含年份）、数据库和检索式。区分专利、论文及范围限制",
             "source":"已核原文的公开号或题名、公开时间和位置，或无命中的可回查记录。纯摘要线索另列",
@@ -138,6 +143,8 @@ def extend(args,docs,changes,form,checks,items):
         targets=[(str(r["number"]),raw) for r,raw in claims if r["role"]=="independent"]
         if not targets:
             targets=[("交底方案" if checks and not claims else "需人工辨认的独立主题",text)]
+        disclosure = bool(checks and not claims and not docs.get("claims"))
+        source = text if disclosure else docs.get("specification", "")
         for j,(num,raw) in enumerate(targets,1):
             cues=list(dict.fromkeys(re.findall(r"快速|缓慢|高效|稳定|显著|适当|实时|足够|不稳定|较[大小高低]",raw)))
             hint=("。逐一核实下列程度词的作用，"+"、".join(cues[:8])) if cues else ""
@@ -147,6 +154,11 @@ def extend(args,docs,changes,form,checks,items):
                 "conflict":"说明哪些手段可由一般知识实施，哪些具体关系仍需论证结合动机及贡献",
                 "support":"最强质疑下可保留的限定与原文组合位置，或无可行退守的具体原因",
                 "decision":"必要补问、现有对照或推导是否足够、收窄代价及本轮结论。申请后不得新增实现"})
+            items[-1]["prompt"] += "。按申请前退守预演填写顶层 reserve，逐条试写并核原文，交底阶段仅列内部技术路径。"
+            if not disclosure and not any(r["role"] == "independent" for r, _ in claims):
+                items[-1]["blocker"] = "未能可靠识别独立项，须先核对分件和编号"
+            items[-1] = reserve.Route(items[-1], num, "" if disclosure else raw, source,
+                                      "disclosure" if disclosure else "application")
     if full:
         for i,(row,raw) in enumerate(claims,1):
             if row["role"]!="dependent" or not re.search("取代|代替|替代|替换|改用|不再使用|无需使用|省略",raw):

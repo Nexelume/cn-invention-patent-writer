@@ -35,6 +35,7 @@ ORIGINAL = """# 一种纸片定位装置
 ### 具体实施方式
 实施例一
 压板朝向挡块移动，把纸片压紧在挡块上。
+挡块的上缘设有向压板延伸的凸缘，凸缘限制纸片上翘。
 """
 REVISION = ORIGINAL.replace("把纸片", "将纸片")
 DELIVERY = "请修改并交付专利说明书。"
@@ -261,7 +262,7 @@ class SupervisorTests(unittest.TestCase):
             facts="仅有机械定位描述，无实测精度",invention="通过约束运动路径减少偏移",model="活动件受力移动并接触纸张",rights="保留两部件之间的配合关系",
             support="实施例一给出压板与挡块配合动作",disclosure="送纸动作可按该实例执行",delivery="仅对本例合稿的机械名称作比对",
             feature="送纸时压板与挡块配合完成限位",example="实施例一以纸张为作用对象",step="先接触纸张再完成定位",effect="限制了送纸时的横向偏移",
-            inherited="权项一独立，无引用项",difference="限定了活动件与限位件的配合",fallback="本例仅给出一种送纸机构，未列退守项",
+            inherited="权项一独立，无引用项",difference="限定了活动件与限位件的配合",fallback="加入挡块凸缘，排除没有凸缘的平面挡块",
             scope="截至2024-01-01在模拟库检索挡块 AND 纸张限位",
             source="模拟资料《纸张限位》2023年第1页已核原文，仅公开挡块",
             transfer="同义词定位和相邻折页装置未给出加入压板的动机",
@@ -274,6 +275,21 @@ class SupervisorTests(unittest.TestCase):
             if entry["id"].startswith("six."):
                 keys=next(q for q in scan["items"] if q["id"]==entry["id"]).get("review_fields",{}).get("audit",{})
                 if keys:entry["audit"]={field:fields[field] for field in keys}
+        route = next(row for row in rows if row["id"] == "six.prefile.route.1")
+        route["reserve"] = dict(
+            inventory="实施例一还记载挡块上缘的凸缘，压板和凸缘同时限位，单独的压辊未列入该实施例。",
+            gap="", paths=[dict(
+                parent=0, objection="假设模拟文献《纸张限位》第1页的挡块可直接配合常规压板。",
+                claim="一种纸片定位装置，其特征在于，包括挡块和朝向所述挡块移动的压板，挡块的上缘设有向压板延伸的凸缘。",
+                citations=[dict(locator="实施例一", quote="挡块的上缘设有向压板延伸的凸缘，凸缘限制纸片上翘。",
+                                feature="挡块的上缘设有向压板延伸的凸缘")],
+                combination="挡块、压板和挡块上缘的凸缘位于实施例一的同一定位装置中。",
+                difference="凸缘约束纸片上翘，压板约束纸片沿水平方向移动。",
+                retained="采用上缘凸缘的折页定位器", lost="平面挡块夹纸装置",
+                bypass="可将压纸辊独立安装在挡块之外。",
+                second_objection="普通挡边上的加强筋是否已给出凸缘结构的启示？",
+                response="需比较加强筋位置，背向纸面的加强筋无法向压板一侧遮挡纸片上缘。",
+                supported=True, distinct=True, useful=True)])
         rows[0]["reading"] = dict(mode="self", problem="折叠时纸片容易偏移",
             choice="挡块限位，只有挡块不能主动压紧", effect="实施例一中压板把纸片压紧在挡块上",
             match="同一上下文自查，动作主体一致，未引入额外效果。")
@@ -298,9 +314,15 @@ class SupervisorTests(unittest.TestCase):
         self.assertEqual(archived["answers"][0]["reading"], data["answers"][0]["reading"])
         self.assertEqual(archived["answers"][4]["scope_review"], data["answers"][4]["scope_review"])
         template = load(self.work / "answers.template.json")
+        def reserve_of(record):
+            return next(a["reserve"] for a in record["answers"] if a["id"] == "six.prefile.route.1")
+        self.assertEqual(reserve_of(archived), reserve_of(data))
+        self.assertIn("paths", reserve_of(template))
         self.assertEqual(set(template["answers"][0]["reading"]), set(data["answers"][0]["reading"]))
         self.assertEqual(receipt["fingerprint"], data["fingerprint"])
         self.assertEqual(receipt["status"], "reviewed")
+        self.assertTrue(receipt["reserve"]["verified"])
+        self.assertEqual(receipt["reserve"]["grade"], "B")
         reviewed = self.draft.read_bytes()
         self.assertEqual(receipt["draft"][self.draft.name], hashlib.sha256(reviewed).hexdigest())
         snapshot = receipts[0].parent / "draft" / self.draft.name

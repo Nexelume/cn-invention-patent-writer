@@ -18,12 +18,13 @@ import patent_checks as checks
 import patent_delta as delta
 import patent_gate as gate
 import patent_six as six
+import patent_reserve as reserve
 import patent_ledger as ledger
 
 SCOPES = ("claims", "specification", "abstract", "all")
 MODES = {"review": "现稿审查", "initial": "首次起草", "revision": "修订",
          "wording": "仅改表达", "formula": "精简公式"}
-LIMIT = "仅核验输入材料、回归规则及审查记录的完整性。阅读方式由复核人注明，程序不能核实上下文隔离、审查意见真实性、法律结论或未提供的文件。"
+LIMIT = "核验输入、回归规则、记录及可定位的退守证据。reserve.verified 仅指申请稿联审记录通过，仍须主审确认组合、效果及保护价值。阅读方式由复核人注明，程序不能核实上下文隔离、审查意见真实性、法律结论或未提供的文件。"
 
 
 def unique(pairs):
@@ -275,7 +276,7 @@ def scan(args):
         raise ValueError("专项审查编号冲突，不能验收")
     if version_info != baseline_view(args):
         raise ValueError("扫描期间候选基准版本或工作稿发生变化，请重新运行")
-    payload = dict(project=project, mandate=mandate, materials=initial,
+    payload = dict(project=project, mandate=mandate, materials=initial, reserve=reserve.summary(items),
                    version=program_version(), changes=changes, regressions=rules,
                    warnings=warnings, form=form, disclosure_checks=disclosure_checks, items=items, blockers=blockers)
     if version_info:
@@ -286,6 +287,7 @@ def scan(args):
 
 def verify(report, submitted):
     errors = list(report["blockers"])
+    topics = []
     if submitted.get("fingerprint") != report["fingerprint"]:
         errors.append("旧答卷失效。项目、决定、稿件、证据、规则或授权与本轮不一致")
     else:
@@ -293,8 +295,9 @@ def verify(report, submitted):
         if not isinstance(answers, list) or not all(isinstance(a, dict) for a in answers):
             errors.append("缺少逐项 answers 数组或格式不符")
         else:
-            errors.extend(gate.validate(report["items"], answers))
+            errors.extend(gate.validate(report["items"], answers, topics=topics))
     return {"status": "blocked" if errors else "reviewed", "fingerprint": report["fingerprint"],
+            "reserve": reserve.summary(report["items"], topics, blocked=bool(errors)),
             "item_count": len(report["items"]), "blockers": list(dict.fromkeys(errors)), "limits": LIMIT}
 
 
@@ -472,7 +475,7 @@ def main(argv=None):
             with out.open("x", encoding="utf-8") as f:
                 json.dump(result, f, ensure_ascii=False, indent=2)
             print(json.dumps({"file": str(out), "status": result["status"],
-                              "blocked_count": len(result["blockers"])}, ensure_ascii=False))
+                              "reserve": result["reserve"], "blocked_count": len(result["blockers"])}, ensure_ascii=False))
             return int(bool(result["blockers"]))
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return int(bool(result.get("blockers")))
