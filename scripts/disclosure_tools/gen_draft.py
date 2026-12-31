@@ -4,9 +4,9 @@
 
 用法::
 
-    python scripts/gen_draft.py --template > 交底书.md    # 先拿一份填空模板
-    python scripts/gen_draft.py 交底书.md -o 申请文件.md   # 生成初稿
-    python scripts/gen_draft.py 交底书.md --strict         # 连「需要复核」也当失败
+    python scripts/disclosure_tools/gen_draft.py --template > 交底书.md    # 先拿一份填空模板
+    python scripts/disclosure_tools/gen_draft.py 交底书.md -o 申请文件.md   # 生成初稿
+    python scripts/disclosure_tools/gen_draft.py 交底书.md --strict         # 连「需要复核」也当失败
 
 输入是一份 Markdown 技术交底书（用 `##` 分节，节名见 `SECTION_ALIASES`）；
 输出是本技能约定的申请文件草稿结构——`# 发明名称：…` + 说明书摘要 / 权利要求书 /
@@ -772,7 +772,8 @@ def build_draft(disc: dict) -> tuple[str, list[str], list[str]]:
     if not embodiment:
         embodiment = (scheme + "\n\n"
                       "<!-- 待补：把上面的技术方案展开成可实施的细节——具体结构/参数/"
-                      "材料/条件、操作步骤、以及验证数据。只把权利要求书重抄一遍，"
+                      "材料/工况、输入来源、操作步骤和边界。无实测记录时写明机理、成立条件及待验证事项。"
+                      "只把权利要求书重抄一遍，"
                       "可能被认定为公开不充分（专利法第 26 条第 3 款）。 -->")
         gaps.append("「实施例」一节是空的——具体实施方式只写了技术方案，没有实施细节")
 
@@ -892,8 +893,8 @@ TEMPLATE = """# 技术交底书：（一句话写清要申请的发明）
 
 <!-- 用法
      1. 把每个 `##` 小节填上（方括号是填写提示，填完删掉）。
-     2. python scripts/gen_draft.py 本文件.md -o 申请文件.md
-     3. 脚本会用 check_patent.py 把生成的初稿自检一遍，把缺口和不合规项列出来。
+     2. python scripts/disclosure_tools/gen_draft.py 本文件.md -o 申请文件.md
+     3. 脚本用 check_patent.py 做形式自检，不能证明场景真实、参数可用或结果成立。
      4. 交底书里没有的东西，脚本不会替你编——它会留成显式缺口并在报告里点名。
 -->
 
@@ -911,7 +912,7 @@ TEMPLATE = """# 技术交底书：（一句话写清要申请的发明）
 
 ## 技术问题
 
-[一句话说清本发明要解决的问题]
+[根据交底材料指出在什么工况下，哪个对象受何种约束而出现什么问题。资料缺失时标明待核，不虚构现场情况。]
 
 ## 独权前序
 
@@ -921,8 +922,8 @@ TEMPLATE = """# 技术交底书：（一句话写清要申请的发明）
 
 ## 必要技术特征
 
-- [区别技术特征 1。附图标记写成「名称（数字）」]
-- [区别技术特征 2]
+- [区别技术特征 1。写清对象、输入的来源与可取得时点。附图标记写成「名称（数字）」]
+- [区别技术特征 2。写清对输入的处理、输出及其作用对象，核对因果顺序。]
 
 ## 特征部分引导语
 
@@ -943,8 +944,8 @@ TEMPLATE = """# 技术交底书：（一句话写清要申请的发明）
 
 ## 有益效果
 
-- [由于……，所以……。]
-- [又由于……，所以……。]
+- [哪个特征通过什么机理，在什么条件下可产生何种效果，何时失效。]
+- [若主张比较优势，说明同条件对照和记录来源。无对照证据时仅写有依据的机理及预期作用。]
 
 ## 附图
 
@@ -957,7 +958,11 @@ TEMPLATE = """# 技术交底书：（一句话写清要申请的发明）
 
 ## 实施例
 
-[把技术方案展开成可实施的细节：结构、参数、材料、条件、步骤、验证数据。]
+[从已知结构、材料、工况及可观测输入出发，按实际顺序写清操作及其约束。说明各条件为何能在同一场景同时成立，并指出哪些变化会导致方案失效。区分拟实施方案、推算、仿真与实测。]
+
+[有算例时给出关键输入的出处、适用范围、单位、关系式和中间值。独立复算并检查量纲、数量级、时序、资源限制及边界失效情况。输入无依据时用符号推导或标明缺口，不从预期结果倒推输入。]
+
+[有验证记录时说明来源、方法、对照、样本及局限。无记录时只说明机理、成立条件与待验证项，不填虚构的测量值、成功率或性能结论。]
 
 ## 用途
 
@@ -986,11 +991,11 @@ _MINI = """# 交底书：一种示例分拣装置
 
 ## 背景技术
 
-现有分拣装置靠人工识别。
+人工分拣时，操作人员根据包裹标记选择分拣方向。
 
 ## 技术问题
 
-现有分拣装置的分拣速度慢。
+如何根据包裹标记选择分拣方向。
 
 ## 独权前序
 
@@ -1013,8 +1018,8 @@ _MINI = """# 交底书：一种示例分拣装置
 
 ## 有益效果
 
-- 由于用视觉单元（3）替代人工识别，分拣速度提高
-- 又由于分拣信号带时间戳，误分拣减少
+- 当包裹标记可辨时，视觉单元（3）提供用于确定分拣方向的图像
+- 在统一时基下，分拣信号携带的时间戳可用于核对发令顺序
 
 ## 附图
 
@@ -1030,7 +1035,7 @@ _MINI = """# 交底书：一种示例分拣装置
 
 ## 实施例
 
-机架 1 用铝型材搭成，输送带 2 采用皮带，视觉单元 3 装在其上方 300 毫米处。
+拟将视觉单元 3 固定于机架 1 上并朝向输送带 2。控制单元 4 根据包裹标记与分拣方向的对应关系选择分拣臂 5 的动作方向。
 
 ## 用途
 
@@ -1110,8 +1115,7 @@ def _self_test(failures: list[str]) -> None:
     check("组装：自动摘要在 270 字提醒线以内", len(auto) <= check_patent.ABSTRACT_WARN)
 
     # 缺口必须报出来，不能静默
-    d7 = parse_disclosure(_MINI.replace("## 实施例\n\n机架 1 用铝型材搭成，输送带 2 采用皮带，"
-                                        "视觉单元 3 装在其上方 300 毫米处。\n", ""))
+    d7 = parse_disclosure(_MINI.replace(d["embodiment"], ""))
     _, g7, _ = build_draft(d7)
     check("缺口：实施例缺失被点名", any("实施例" in g for g in g7))
 
@@ -1180,8 +1184,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="gen_draft.py",
         description="把技术交底书一键转成申请文件 Markdown 初稿（纯标准库）。",
-        epilog="例：python scripts/gen_draft.py --template > 交底书.md；"
-               "python scripts/gen_draft.py 交底书.md -o 申请文件.md --strict")
+        epilog="例：python scripts/disclosure_tools/gen_draft.py --template > 交底书.md；"
+               "python scripts/disclosure_tools/gen_draft.py 交底书.md -o 申请文件.md --strict")
     parser.add_argument("disclosure", nargs="?", help="技术交底书 Markdown 路径")
     parser.add_argument("-o", "--out", help="输出的初稿路径（默认 <交底书>.draft.md）")
     parser.add_argument("--template", action="store_true", help="打印交底书填空模板后退出")
@@ -1221,7 +1225,7 @@ def main(argv: list[str] | None = None) -> int:
         print("错误：交底书缺以下小节，无法生成初稿：", file=sys.stderr)
         for _, label in missing:
             print("  · ## %s" % label, file=sys.stderr)
-        print("提示：python scripts/gen_draft.py --template 可以拿到填空模板。",
+        print("提示：python scripts/disclosure_tools/gen_draft.py --template 可以拿到填空模板。",
               file=sys.stderr)
         return 2
 
@@ -1277,7 +1281,7 @@ def main(argv: list[str] | None = None) -> int:
     check_rc = check_patent.report(data, findings, as_json=False, strict=args.strict)
     rc = 1 if (gaps and not args.allow_gaps) else check_rc
     print()
-    print("提示：初稿只是形式合格，技术内容仍须人工复核；"
+    print("提示：本次仅做形式检查。请另行核对场景依据、约束能否同时满足、算例复算及效果证据。"
           "机械检查不评价新颖性、创造性和保护范围。")
     return rc
 

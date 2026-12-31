@@ -43,12 +43,12 @@ For each proposed independent feature, map `feature → why necessary → disclo
 
 ## Parameters and evidence
 
-When actual production evidence is unavailable, choose concrete implementable values only if the user asks for a completed embodiment. Label them as exemplary configuration or acceptance criteria, not as achieved results. Explain the role and failure behavior of the parameter.
+Even when a complete embodiment is requested, use a numerical setting only when its source or derivation and its fit to the operating conditions can be checked. Explain how the parameter is set, what it controls and when it fails. If a necessary setting cannot be determined, identify the missing basis.
 
-Never write an unverified target as a historical outcome. For example:
+Keep specifications and observations separate. For an automatic processing rate, check which events count in the numerator and denominator.
 
-- acceptable: “系统验收标准为自动处置率不低于75%”；
-- unacceptable without evidence: “现场应用后自动处置率达到75%”。
+- Quote an acceptance threshold only from the applicable specification or a confirmed requirement.
+- Report an achieved rate only from corresponding records for the stated period, population and system version.
 
 按[技术效果与证据核对](evidence.md)记录每项效果的依据及适用条件。旧稿中的数据要回到实际实施版本核对，再判断能否沿用。
 
@@ -68,7 +68,7 @@ For mechanical, electronic or material inventions, use applicable details such a
 
 For an ordered rule, record its inputs, the conditions in evaluation order, whether a match terminates processing, tie or failure behavior and the output. Step through a normal case and a conflicting, boundary or failure case that could change the result. For a mechanical or material invention, use a relevant physical or process limit. Compare the result against the embodiment, claim outline, figures and stated effect. If interpretations produce different outputs, record each and keep the affected design open pending confirmation. In a read-only audit, cite the conflicting passages and show the expected result under the stated rule.
 
-Distinguish an effect guaranteed by the structure within stated preconditions, a calculated example, a predicted effect and a measured outcome. For a worked example without observations, use traceable inputs, label them as synthetic and show how the output follows.
+Distinguish an effect guaranteed by the structure within stated preconditions, a calculated example, a predicted effect and a measured outcome. Follow [场景与算例核验](scenario-review.md). Derive feasible conditions from first principles before choosing an example. Trace each input to its source and check that it is available when used. Without supported values, use a conditional derivation or walk through the design in words. Never invent a scenario or data to complete an example.
 
 ## Software and algorithmic features
 

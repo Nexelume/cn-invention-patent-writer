@@ -182,6 +182,7 @@ class Monitor:
         store(self.work / "answers.template.json", {"fingerprint": report["fingerprint"], "answers": template})
         errors = list(report["blockers"])
         reserve = report["reserve"]
+        scenario = report["scenario"]
         if self.state["pending"]:
             errors.append("尚有未澄清的指示，请核对来源并在受控目录解决 " + "、".join(self.state["pending"]))
         if self.answer_hash() is None:
@@ -191,10 +192,12 @@ class Monitor:
                 result = workflow.verify(report, obj(self.answers))
                 errors.extend(result["blockers"])
                 reserve = result["reserve"]
+                scenario = result["scenario"]
             except (ValueError, TypeError, KeyError):
                 errors.append("审查答卷无法读取或格式错误")
         status = {"status": "blocked" if errors else "ready", "fingerprint": report["fingerprint"],
                   "blockers": list(dict.fromkeys(errors)), "items": len(template),
+                  "scenario": dict(scenario, verified=scenario["verified"] and not errors),
                   "reserve": dict(reserve, verified=reserve["verified"] and not errors)}
         store(self.work / "review-status.json", status)
         return args, report, status
@@ -215,6 +218,7 @@ class Monitor:
         if status["blockers"]:
             status["status"] = "blocked"
             status["reserve"]["verified"] = False
+            status["scenario"]["verified"] = False
             if session:
                 session["retry"] = True
             answer_hash = self.answer_hash()

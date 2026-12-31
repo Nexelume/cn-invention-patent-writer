@@ -81,7 +81,40 @@ def _partition(path: Path, text: str, hint: str | None) -> dict[str, str]:
     return result
 
 
-def _read_file(path: Path) -> tuple[str, list[str]]:
+def _word_table_view(text, tables, *, scenario_tables, limits):
+    """Reuse read_word's original spans. Never infer cells from adjacent numbers."""
+    lines = text.split("\n")
+    spans = sorted(tables, key=lambda row: (row[0], -row[1]))
+    last = 0
+    out = []
+    for i, (start, end, rows) in enumerate(spans):
+        if start < last:  # The outer table already includes the nested paragraphs.
+            continue
+        out.extend(lines[last:start])
+        last = end
+        source = lines[start:end]
+        if not scenario_tables:
+            # A cell saying "说明书" must not start a new filing document.
+            for line in source:
+                title = re.sub(r"\s+", "", check_form.heading_text(line)).casefold()
+                out.append("| " + line + " |" if title in _NAMES else line)
+            continue
+        # The row metadata alone loses superscripts, alternate content and breaks.
+        # Credit its structure only when it agrees with the actual reader output.
+        flat = [cell for row in rows for cell in row]
+        if (not flat or not any(flat) or len({len(row) for row in rows}) != 1
+                or any("|" in cell for cell in flat)
+                or (i+1 < len(spans) and spans[i+1][0] < end)
+                or flat != [line.strip() for line in source]):
+            limits.append(f"第{i+1}个表格的行列、单位及数值对应关系")
+            out.extend("| " + line + " |" if line.strip() else line for line in source)
+        else:
+            out.extend("| " + " | ".join(row) + " |" for row in rows)
+    out.extend(lines[last:])
+    return "\n".join(out)
+
+
+def _read_file(path: Path, *, scenario_tables=False) -> tuple[str, list[str]]:
     """Return readable text plus limitations that cannot be resolved by text search."""
     text, meta = check_form.read_text(str(path))
     limits = []
@@ -92,6 +125,10 @@ def _read_file(path: Path) -> tuple[str, list[str]]:
         tags = {node.tag.rsplit("}", 1)[-1] for node in root.iter()}
         if not root.tag.endswith("}document") or "body" not in tags:
             raise ValueError("缺少有效的 Word 正文结构")
+        if meta.get("tables"):
+            text = _word_table_view(text, meta["tables"], scenario_tables=scenario_tables, limits=limits)
+            if scenario_tables and tags & {"gridSpan", "hMerge", "vMerge", "gridBefore", "gridAfter"}:
+                limits.append("表格合并或省略单元格后的列对应关系")
         if meta["revision"] or tags & {"ins", "del", "moveFrom", "moveTo"}:
             limits.append("修订或批注及其最终可见文字")
         if meta["images"] or meta["media"] or tags & {"drawing", "pict", "object", "txbxContent"}:
@@ -114,11 +151,13 @@ def _read_file(path: Path) -> tuple[str, list[str]]:
     return text, [f"{path.name} 的{item}需人工核验" for item in limits]
 
 
-def read_documents(path: Path) -> tuple[dict[str, str], list[str]]:
+def read_documents(path: Path, *, scenario_tables=False) -> tuple[dict[str, str], list[str]]:
     """Read one draft or direct files in a delivery directory, never recursively.
 
     The 'all' key contains only otherwise unassigned text. A rule scoped to
     'all' searches every key. No usable input or ambiguous parts raise ValueError.
+    Set scenario_tables only for the scenario audit's row-oriented Word view.
+    It does not replace the source for original quotations, scope or version diffs.
     """
     path = Path(path)
     if not path.is_file() and not path.is_dir():
@@ -138,7 +177,7 @@ def read_documents(path: Path) -> tuple[dict[str, str], list[str]]:
                 raise ValueError(f"{owners[hint]} 和 {f.name} 均为{hint}，请排除重复或歧义")
             owners[hint] = f.name
         try:
-            text, limits = _read_file(f)
+            text, limits = _read_file(f, scenario_tables=scenario_tables)
         except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error,
                 EOFError, LookupError, ET.ParseError, SystemExit) as exc:
             # check_form.read_text raises SystemExit for a missing document.xml.

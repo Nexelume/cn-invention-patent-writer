@@ -13,7 +13,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 NAME = "cn-invention-patent-writer"
-RELEASE = "2026.12.31.1"
+RELEASE = "2026.12.31.2"
 
 
 def files(root):
@@ -81,6 +81,14 @@ def self_test():
         args = wf.parser().parse_args(["scan", "--project", tmp, "--draft", str(draft), "--mode", "review"])
         report = wf.scan(args)
         questions = {q["id"]: q for q in report["items"]}
+        case = questions["six.scenario"]
+        assert gate.answer_template(case)["scenarios"][0]["markers"] and not case["allow_na"]
+        assert gate.validate([case], [dict(id=case["id"], verdict="pass",
+                             evidence="实施例一", finding="测量机构按原理可以运动。")])
+        assert not wf.scenario.arithmetic.errors({"v": dict(value="1", unit="s")},
+            [dict(name="duration", expr="v", value="1000", unit="ms")])
+        assert wf.scenario.arithmetic.errors({"v": dict(value="1", unit="s")},
+            [dict(name="duration", expr="v", value="1000", unit="m")])
         assert "six.prefile.search" in questions
         route = questions["six.prefile.route.1"]
         assert "快速" in route["prompt"] and "reserve" in gate.answer_template(route)

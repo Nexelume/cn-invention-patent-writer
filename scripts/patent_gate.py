@@ -15,6 +15,7 @@ if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import patent_scope as scope_review
 import patent_reserve as reserve
+import patent_scenario as scenario
 
 
 def _text(value):
@@ -82,6 +83,8 @@ def answer_template(item):
         row[group] = dict.fromkeys(fields, "")
     if item["id"].startswith(reserve.PREFIX):
         row["reserve"] = reserve.template()
+    if item["id"] == scenario.ID:
+        row["scenarios"] = scenario.template(item)
     return row
 
 
@@ -232,6 +235,8 @@ def checked_answer(item, answer):
             record[group] = {k: notes[k] for k, _ in _required_notes(item, group, notes)}
         if item["id"].startswith(reserve.PREFIX):
             record["reserve"] = answer["reserve"]
+        if item["id"] == scenario.ID:
+            record["scenarios"] = scenario.checked(answer["scenarios"])
     return record
 
 
@@ -342,6 +347,8 @@ def validate(items: list[dict], answers: list[dict], *, topics=None) -> list[str
         if verdict == "pass":
             passed = True
             errors.extend(f"{key} {message}" for message in _review_errors(expected[key], answer))
+            if key == scenario.ID:
+                errors.extend(f"{key} {problem}" for problem in scenario.errors(expected[key], answer, _invalid_reserve))
         elif verdict == "fail":
             errors.append(f"{key} 仍有未解决问题")
         elif verdict == "na":

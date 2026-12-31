@@ -19,12 +19,13 @@ import patent_delta as delta
 import patent_gate as gate
 import patent_six as six
 import patent_reserve as reserve
+import patent_scenario as scenario
 import patent_ledger as ledger
 
 SCOPES = ("claims", "specification", "abstract", "all")
 MODES = {"review": "现稿审查", "initial": "首次起草", "revision": "修订",
          "wording": "仅改表达", "formula": "精简公式"}
-LIMIT = "核验输入、回归规则、记录及可定位的退守证据。reserve.verified 仅指申请稿联审记录通过，仍须主审确认组合、效果及保护价值。阅读方式由复核人注明，程序不能核实上下文隔离、审查意见真实性、法律结论或未提供的文件。"
+LIMIT = "核验输入、回归规则、记录及可定位的退守证据。场景核验覆盖所标位置、引文和受支持的标量复算。原始记录真实性、工况可达性、复杂模型和漏识别内容须由主审核实。reserve.verified 仅指申请稿联审记录通过，仍须主审确认组合、效果及保护价值。阅读方式由复核人注明，程序不能核实上下文隔离、审查意见真实性、法律结论或未提供的文件。"
 
 
 def unique(pairs):
@@ -81,7 +82,8 @@ def bindings(args):
 
 def program_version():
     paths = [HERE.parent/"SKILL.md", *sorted((HERE.parent/"references").glob("*.md")),
-             *sorted(HERE.glob("patent_*.py")), HERE/"check_form.py"]
+             *sorted(HERE.glob("patent_*.py")), HERE/"check_form.py",
+             *(HERE/"disclosure_tools"/name for name in ("disclosure-example.md", "gen_draft.py", "check_patent.py"))]
     return digest({p.name: sha(p) for p in paths})
 
 
@@ -249,6 +251,7 @@ def scan(args):
     for f in form:
         if f["status"] == "FAIL":
             blockers.append(f"{f['scope']} {f['item']} {f['detail']}")
+    scenario_item = scenario.question(args, draft, disclosure_checks, warnings)
     if initial != bindings(args) or (project["head"] is not None and
                                      ledger.load(args.project)["head"] != project["head"]):
         raise ValueError("扫描期间输入或项目决定发生变化，请重新运行")
@@ -268,6 +271,8 @@ def scan(args):
         items.append({"id": f"input-check-{n}", "allow_na": False,
                       "prompt": "请核对原件并给出定位，未能核实时保留未决状态。" + warning})
     six.extend(args,draft,changes,form,disclosure_checks,items)
+    if scenario_item:
+        items.append(scenario_item)
     for n, file in enumerate(args.evidence, 1):
         items.append({"id": f"evidence-file.{n}", "allow_na": False, "prompt":
                       f"证据 {n}「{file.name}」支持或限制哪些具体表述？对照来源位置、方案版本、数值及方向。"})
@@ -277,6 +282,7 @@ def scan(args):
     if version_info != baseline_view(args):
         raise ValueError("扫描期间候选基准版本或工作稿发生变化，请重新运行")
     payload = dict(project=project, mandate=mandate, materials=initial, reserve=reserve.summary(items),
+                   scenario=scenario.summary(items),
                    version=program_version(), changes=changes, regressions=rules,
                    warnings=warnings, form=form, disclosure_checks=disclosure_checks, items=items, blockers=blockers)
     if version_info:
@@ -298,6 +304,7 @@ def verify(report, submitted):
             errors.extend(gate.validate(report["items"], answers, topics=topics))
     return {"status": "blocked" if errors else "reviewed", "fingerprint": report["fingerprint"],
             "reserve": reserve.summary(report["items"], topics, blocked=bool(errors)),
+            "scenario": scenario.summary(report["items"], verified=not errors),
             "item_count": len(report["items"]), "blockers": list(dict.fromkeys(errors)), "limits": LIMIT}
 
 

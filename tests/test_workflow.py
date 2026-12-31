@@ -191,9 +191,20 @@ class WorkflowTests(unittest.TestCase):
         ('six.recheck.support', '合稿权项1和实施例一', '推板与导轨配合定位纸张，说明书仍有定位机构的依据。'),
         ('six.prefile.search', '模拟文献第1页和实施例一', '模拟检索仅找到导轨限位，未见推板配合。'),
         ('six.prefile.route.1', '权项1和实施例一的限位动作', '本例保留推板与导轨配合，去掉推板则不能主动推送纸张。'),
+        ("six.scenario", "实施例一的推板接触位置", "在纸张进入推板行程且导轨正常工作时可执行该动作。"),
         ]
         answers = [dict(id=k, verdict="na" if k in ("formula", "visuals") else "pass",
                         evidence=e, finding=f) for k, e, f in rows]
+        question = next(x for x in report["items"] if x["id"] == "six.scenario")
+        answers[-1]["scenarios"] = [dict(kind="symbolic", markers=list(question["markers"]),
+            scene="装盒时纸张在盒口前偏移", principle="接触力推动纸张，导轨限定推板方向",
+            availability="动作开始前纸张位于推板行程内，不依赖后续测量",
+            constraints="行程覆盖接触点，纸张受力未屈曲，且导轨不松动",
+            chain="推板前移推动纸张，侧翼约束侧向偏移", boundary="移去推板后导轨自身不能主动送纸",
+            crosscheck="若纸张已翘起并脱离接触区域，移动推板也不能保证定位",
+            conclusion="只说明接触条件下的运动约束，不推断定位精度",
+            sources=[dict(ref="draft", role="design", locator="实施例一", quote="推板沿导轨移动，将纸张推入纸盒。")],
+            reachable=True, causal=True, consistent=True, values={}, steps=[])]
         # Synthetic paper-feeder fixture only. Exact audit IDs are asserted separately.
         fields = dict(locator="权利要求1的机构名称", inspection="逐字核对实施例一的配合关系", action="保留原稿对纸张限位的表述",
             facts="仅有机械定位描述，无实测精度",invention="通过约束运动路径减少偏移",model="活动件受力移动并接触纸张",rights="保留两部件之间的配合关系",
